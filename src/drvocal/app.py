@@ -27,6 +27,7 @@ log = logging.getLogger(__name__)
 
 _TRAILING_FRAMES = 2  # trames gardees apres le relachement de la touche
 _KEPT_CAPTURES = 20  # diagnostic : nombre de WAV gardes dans captures_dir
+_WAKE_TAIL_S = 0.16  # la fin de « vocal » arrive apres le declenchement (mesure du 2026-12-04)
 
 
 @dataclass(frozen=True)
@@ -69,6 +70,16 @@ def after_wake_phrase(text: str, phrases: Sequence[str]) -> str | None:
     if end is None:
         return None
     return re.sub(r"^[^\w]+", "", text[end:])
+
+
+def wake_phrase_heard(text: str, phrases: Sequence[str]) -> bool:
+    """Vrai si `text` contient une phrase de reveil, ou ses deux derniers mots (« doc vocal »).
+
+    Whisper rate souvent le premier mot sur la fenetre du reveil (« c'est le doc vocal ») ;
+    les deux derniers mots restent rares en conversation (mesure du 2026-12-04, docs/mesures.md).
+    """
+    tails = [" ".join(p.split()[-2:]) for p in phrases if len(p.split()) > 2]
+    return after_wake_phrase(text, [*phrases, *tails]) is not None
 
 
 class Ears:
@@ -224,6 +235,7 @@ class Assistant:
         command_log: Callable[..., None] | None = None,
         event_log: Callable[..., None] | None = None,
         wake_phrases: Sequence[str] = (),
+        verify_wake: Callable[[np.ndarray], str] | None = None,
     ) -> None:
         self._ears = ears
         self._detector = detector
@@ -236,6 +248,7 @@ class Assistant:
         self._command_log = command_log
         self._event_log = event_log
         self._wake_phrases = tuple(wake_phrases)
+        self._verify_wake = verify_wake  # transcrit la fenetre du reveil : la phrase doit y etre
         self._waking = False
         self._rewoke = False  # reveil entendu pendant l'enregistrement, a verifier apres transcription
         self._restart = asyncio.Event()
@@ -291,8 +304,30 @@ class Assistant:
             log.debug("commande abandonnee en erreur : %r", capture.exception())
         return None, True
 
+    async def _wake_confirmed(self) -> bool:
+        """Vrai sans verification ; sinon la phrase de reveil doit s'entendre dans la fenetre du reveil."""
+        window_of = getattr(self._detector, "window", None)
+        if self._verify_wake is None or not self._wake_phrases or window_of is None:
+            return True
+        await asyncio.sleep(_WAKE_TAIL_S)
+        window = window_of()
+        if window is None:
+            return True
+        try:
+            text = await asyncio.to_thread(self._verify_wake, window)
+        except Exception:
+            log.exception("verification du reveil en erreur, reveil accepte")
+            return True
+        if wake_phrase_heard(text, self._wake_phrases):
+            return True
+        log.info("reveil ecarte : phrase non entendue (%r)", text)
+        await self._journal_event("wake_unverified", text=text)
+        return False
+
     async def _on_wake(self) -> None:
         try:
+            if not await self._wake_confirmed():
+                return  # faux reveil : retour en veille, sans son
             self._player.play("wake")
             while True:
                 text, restarted = await self._capture_or_restart()
@@ -335,11 +370,11 @@ class Assistant:
         except Exception:
             log.exception("journal des commandes en erreur")
 
-    async def _journal_event(self, kind: str) -> None:
+    async def _journal_event(self, kind: str, **fields: object) -> None:
         if self._event_log is None:
             return
         try:
-            await asyncio.to_thread(self._event_log, kind)
+            await asyncio.to_thread(self._event_log, kind, **fields)
         except Exception:
             log.exception("journal des evenements en erreur")
 

@@ -51,11 +51,12 @@ class Transcriber:
         """Charge le modele maintenant (une vingtaine de secondes sur processeur), a appeler hors de la boucle."""
         self._ensure_loaded()
 
-    def transcribe(self, audio: np.ndarray) -> str:
+    def transcribe(self, audio: np.ndarray, vocabulary: str | None = None) -> str:
+        """`vocabulary` remplace le vocabulaire habituel (verification de la phrase de reveil)."""
         model = self._ensure_loaded()
         samples = audio.astype(np.float32) / 32768.0
         options: dict[str, Any] = {}
-        words = self._vocabulary()
+        words = self._vocabulary() if vocabulary is None else vocabulary
         if words:
             options["hotwords"] = words
         segments, _info = model.transcribe(

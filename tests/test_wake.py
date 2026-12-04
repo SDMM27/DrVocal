@@ -188,3 +188,21 @@ def test_docteur_alone_does_not_wake():
 @needs_models
 def test_old_phrase_does_not_wake():
     assert count_wakes(load_wav("salut_docteur.wav")) == 0
+
+
+
+def test_window_keeps_the_last_seconds_heard():
+    d = WakeDetector([], 0.5, model=FakeModel([0.1] * 40), window_s=2.0)
+    assert d.window() is None
+    run(d, 40)
+    window = d.window()
+    assert window is not None and len(window) == 25 * len(silent())
+
+
+def test_confirm_window_stays_bounded_with_a_longer_wake_window():
+    seen = []
+    scores = [0.1] * 40 + [0.9, 0.9]
+    d = WakeDetector([], 0.5, model=FakeModel(scores), confirm=lambda fr: seen.append(len(fr)) or True,
+                     confirm_window_s=0.8, window_s=2.0)
+    run(d, len(scores))
+    assert seen == [10]

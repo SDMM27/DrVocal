@@ -46,9 +46,10 @@ def test_kinds(tmp_path):
         {"ts": "2026-11-04T12:00:04", "event": "wake_rejected", "score": 0.91},
         {"ts": "2026-11-04T12:00:05", "event": "no_speech"},
         {"ts": "2026-11-04T12:00:06", "event": "inconnu"},
+        {"ts": "2026-11-04T12:00:07", "event": "wake_unverified", "text": "Russian"},
     ])
     kinds = [e["kind"] for e in read_entries(tmp_path)]
-    assert kinds == ["no_speech", "wake_rejected", "not_understood", "failed", "ok"]
+    assert kinds == ["wake_unverified", "no_speech", "wake_rejected", "not_understood", "failed", "ok"]
 
 
 def test_old_lines_without_reply_stay_readable(tmp_path):

@@ -54,7 +54,7 @@
     ["all", "Tout", function () { return true; }],
     ["not_understood", "Pas compris", function (e) { return e.kind === "not_understood"; }],
     ["failed", "Échecs", function (e) { return e.kind === "failed"; }],
-    ["false_wake", "Faux réveils", function (e) { return e.kind === "wake_rejected" || e.kind === "no_speech"; }]
+    ["false_wake", "Faux réveils", function (e) { return e.kind === "wake_rejected" || e.kind === "wake_unverified" || e.kind === "no_speech"; }]
   ];
   var RESULT = { ok: "✓", failed: "✗", not_understood: "?" };
   var current = "all";
@@ -87,6 +87,9 @@
       var score = typeof e.score === "number" ? " (score " + e.score.toFixed(2).replace(".", ",") + ")" : "";
       return "réveil écarté : pas de parole" + score;
     }
+    if (e.kind === "wake_unverified") {
+      return "réveil écarté : phrase non entendue" + (e.text ? " (« " + e.text + " »)" : "");
+    }
     return "réveillé, mais rien entendu";
   }
 
@@ -96,7 +99,7 @@
 
   function renderRow(e) {
     var tr = document.createElement("tr");
-    var isEvent = e.kind === "wake_rejected" || e.kind === "no_speech";
+    var isEvent = e.kind === "wake_rejected" || e.kind === "wake_unverified" || e.kind === "no_speech";
     if (isEvent) tr.className = "event";
     cell(tr, "time", formatTime(e.ts));
     if (isEvent) {
