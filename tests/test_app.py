@@ -1,5 +1,6 @@
 import asyncio
 import wave
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -703,3 +704,200 @@ async def test_detector_without_window_skips_verification():
                           wake_phrases=["salut doc vocal"], verify_wake=lambda a: calls.append(a) or "")
     await run_assistant(assistant)
     assert calls == [] and player.played == ["wake", "success"]
+
+
+# --- assistant qui parle : confirmations, questions libres, suite, voix ---
+
+class TalkingSpeaker(Speaker):
+    def __init__(self, voice_path=None) -> None:
+        super().__init__()
+        self.speaking = False
+        self.voice_path = voice_path
+        self.stopped = 0
+
+    def set_voice(self, path) -> None:
+        self.voice_path = path
+
+    def stop(self) -> None:
+        self.stopped += 1
+
+
+class FakeBrain:
+    def __init__(self, *answers, delay: float = 0.0):
+        self.answers = list(answers)
+        self.questions: list[tuple[str, list]] = []
+        self.delay = delay
+
+    async def ask(self, question, history):
+        self.questions.append((question, history))
+        await asyncio.sleep(self.delay)
+        answer = self.answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+class FakePrefs:
+    def __init__(self) -> None:
+        self.voice = None
+        self.silent = False
+
+
+def talking(texts, brain=None, catalogue=None, follow=None, prefs=None, voices=None, wait_cue_s=2.0):
+    script = [WAKE, SPEECH, *SILENCE_END, *GAP]
+    ears, _ = make_ears(script, texts)
+    player, speaker = Player(), TalkingSpeaker()
+    follow_ups = iter(follow or [])
+
+    async def capture_follow_up():
+        return next(follow_ups, None)
+
+    assistant = Assistant(ears, Detector(), voice_capture(ears), parse, catalogue or FakeCatalogue(), player,
+                          speaker, talk=True, brain=brain, prefs=prefs, voices=voices,
+                          capture_follow_up=capture_follow_up if follow is not None else None,
+                          wait_cue_s=wait_cue_s)
+    return assistant, player, speaker
+
+
+async def test_success_speaks_instead_of_sound():
+    assistant, player, speaker = talking(["pause"], catalogue=FakeCatalogue(Outcome(True, "Pause.")))
+    await run_assistant(assistant)
+    assert speaker.said == ["Pause."]
+    assert player.played == ["wake"]
+
+
+async def test_success_without_phrase_keeps_sound():
+    assistant, player, speaker = talking(["pause"])
+    await run_assistant(assistant)
+    assert speaker.said == [] and player.played == ["wake", "success"]
+
+
+async def test_silent_plays_sound_only():
+    prefs = FakePrefs()
+    prefs.silent = True
+    brain = FakeBrain("ne doit pas servir")
+    assistant, player, speaker = talking(["pause"], catalogue=FakeCatalogue(Outcome(True, "Pause.")), prefs=prefs,
+                                         brain=brain)
+    await run_assistant(assistant)
+    assert speaker.said == [] and player.played == ["wake", "success"]
+
+
+async def test_silent_skips_brain():
+    prefs = FakePrefs()
+    prefs.silent = True
+    brain = FakeBrain("non")
+    assistant, player, speaker = talking(["qui a gagné en 2014"], brain=brain, prefs=prefs)
+    await run_assistant(assistant)
+    assert brain.questions == [] and player.played == ["wake", "failure"] and speaker.said == []
+
+
+async def test_free_question_goes_to_brain():
+    brain = FakeBrain("L'Allemagne.")
+    assistant, player, speaker = talking(["qui a gagné en 2014"], brain=brain)
+    await run_assistant(assistant)
+    assert brain.questions == [("qui a gagné en 2014", [])]
+    assert speaker.said == ["L'Allemagne."]
+    assert player.played == ["wake"]
+
+
+async def test_command_like_text_skips_brain():
+    brain = FakeBrain("non")
+    assistant, player, speaker = talking(["envoie bonjour à personne"], brain=brain)
+    await run_assistant(assistant)
+    assert brain.questions == []
+    assert player.played == ["wake", "failure"]
+    assert speaker.said == ["Je n'ai pas compris la commande."]
+
+
+async def test_brain_unavailable_apologizes():
+    from drvocal.brain import BrainUnavailable
+    assistant, player, speaker = talking(["qui a gagné en 2014"], brain=FakeBrain(BrainUnavailable("down")))
+    await run_assistant(assistant)
+    assert player.played == ["wake", "failure"]
+    assert speaker.said == ["Je ne peux pas répondre pour l'instant."]
+
+
+async def test_waiting_cue_after_delay():
+    brain = FakeBrain("Le PSG a gagné.", delay=0.2)
+    assistant, _, speaker = talking(["le PSG a gagné hier"], brain=brain, wait_cue_s=0.05)
+    await run_assistant(assistant)
+    assert speaker.said == ["Je cherche.", "Le PSG a gagné."]
+
+
+async def test_follow_up_answers_without_wake():
+    brain = FakeBrain("L'Allemagne.", "La France.")
+    assistant, _, speaker = talking(["qui a gagné en 2014"], brain=brain, follow=["et en 2018"])
+    await run_assistant(assistant)
+    assert speaker.said == ["L'Allemagne.", "La France."]
+    assert brain.questions[1][0] == "et en 2018"
+    assert brain.questions[1][1][0] == {"role": "user", "content": "qui a gagné en 2014"}
+
+
+async def test_follow_up_one_word_ignored():
+    brain = FakeBrain("L'Allemagne.")
+    assistant, player, speaker = talking(["qui a gagné en 2014"], brain=brain, follow=["euh"])
+    await run_assistant(assistant)
+    assert speaker.said == ["L'Allemagne."] and player.played == ["wake"]
+
+
+async def test_follow_up_command_runs_action():
+    brain = FakeBrain("L'Allemagne.")
+    catalogue = FakeCatalogue()
+    assistant, _, _ = talking(["qui a gagné en 2014"], brain=brain, follow=["pause"], catalogue=catalogue)
+    await run_assistant(assistant)
+    assert catalogue.ran == [Intent("spotify.pause", {})]
+
+
+def test_wake_ignored_while_speaking():
+    ears, _ = make_ears([])
+    speaker = TalkingSpeaker()
+    speaker.speaking = True
+    voice = Assistant(ears, Detector(), lambda: None, parse, FakeCatalogue(), Player(), speaker,  # type: ignore[arg-type]
+                      wake_phrases=("docteur vocal",))
+    voice._on_frame(frame(WAKE))
+    assert not voice._waking and speaker.stopped == 0
+    key = Assistant(ears, Detector(), lambda: None, parse, FakeCatalogue(), Player(), speaker)  # type: ignore[arg-type]
+    key._on_frame(frame(WAKE))
+    assert not key._waking and speaker.stopped == 1
+
+
+def _voice_parse(text):
+    return {"tom": Intent("voice.set", {"name": "tom"}), "gilles": Intent("voice.set", {"name": "gilles"}),
+            "suivante": Intent("voice.next", {}), "chut": Intent("mode.silent", {})}.get(text)
+
+
+async def _voice_run(text, prefs, voices):
+    ears, _ = make_ears([WAKE, SPEECH, *SILENCE_END, *GAP], [text])
+    player, speaker = Player(), TalkingSpeaker(voices["siwis"])
+    assistant = Assistant(ears, Detector(), voice_capture(ears), _voice_parse, FakeCatalogue(), player, speaker,
+                          talk=True, prefs=prefs, voices=voices)
+    await run_assistant(assistant)
+    return assistant, player, speaker
+
+
+VOICES = {"siwis": Path("fr_FR-siwis-medium.onnx"), "tom": Path("fr_FR-tom-medium.onnx")}
+
+
+async def test_voice_set_persists_in_prefs():
+    prefs = FakePrefs()
+    _, _, speaker = await _voice_run("tom", prefs, VOICES)
+    assert speaker.voice_path == VOICES["tom"] and prefs.voice == "tom"
+    assert speaker.said == ["Voici la voix de Tom."]
+
+
+async def test_voice_next_cycles():
+    _, _, speaker = await _voice_run("suivante", FakePrefs(), VOICES)
+    assert speaker.voice_path == VOICES["tom"]
+
+
+async def test_voice_unknown_lists_voices():
+    prefs = FakePrefs()
+    _, player, speaker = await _voice_run("gilles", prefs, VOICES)
+    assert prefs.voice is None and player.played == ["wake", "failure"]
+    assert speaker.said == ["Je ne connais pas cette voix. Voix disponibles : Siwis, Tom."]
+
+
+async def test_silent_mode_persists():
+    prefs = FakePrefs()
+    assistant, player, speaker = await _voice_run("chut", prefs, VOICES)
+    assert prefs.silent is True and assistant.silent and speaker.said == [] and player.played == ["wake", "success"]
