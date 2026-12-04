@@ -51,3 +51,26 @@ async def test_one_sentence_at_a_time(tmp_path):
     speaker = Speaker(tmp_path / "v.onnx", synth=lambda t: (AUDIO, 1), play=play)
     await asyncio.wait_for(asyncio.gather(speaker.say("a"), speaker.say("b")), 5)
     assert peak == 1
+
+
+async def test_set_voice_reloads(tmp_path):
+    speaker = Speaker(tmp_path / "a.onnx", synth=lambda t: (AUDIO, 1), play=lambda a, r: None)
+    speaker._voice = object()
+    speaker.set_voice(tmp_path / "b.onnx")
+    assert speaker.voice_path == tmp_path / "b.onnx"
+    assert speaker._voice is None
+
+
+async def test_speaking_flag(tmp_path):
+    seen = []
+    speaker = Speaker(tmp_path / "v.onnx", synth=lambda t: (AUDIO, 1), play=lambda a, r: seen.append(speaker.speaking))
+    assert not speaker.speaking
+    await speaker.say("bonjour")
+    assert seen == [True]
+    assert not speaker.speaking
+
+
+def test_stop_calls_hook(tmp_path):
+    stopped = []
+    Speaker(tmp_path / "v.onnx", play=lambda a, r: None, stop=lambda: stopped.append(1)).stop()
+    assert stopped == [1]

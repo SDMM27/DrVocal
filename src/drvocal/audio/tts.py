@@ -20,25 +20,55 @@ def _play_default(audio: np.ndarray, rate: int) -> None:
     sd.wait()
 
 
+def _stop_default() -> None:
+    import sounddevice as sd
+
+    sd.stop()
+
+
 class Speaker:
     """Voix Piper : synthese puis lecture, une phrase a la fois, hors de la boucle asyncio.
 
     Voix absente ou erreur : avertissement journalise, retour silencieux.
     """
 
-    def __init__(self, voice_path: Path, synth: Synth | None = None, play: Play | None = None) -> None:
+    def __init__(self, voice_path: Path, synth: Synth | None = None, play: Play | None = None,
+                 stop: Callable[[], None] | None = None) -> None:
         self._path = Path(voice_path)
         self._voice = None
         self._synth = synth or self._piper_synth
         self._play = play or _play_default
+        self._stop = stop or _stop_default
         self._lock = asyncio.Lock()
+        self._speaking = False
+
+    @property
+    def voice_path(self) -> Path:
+        return self._path
+
+    @property
+    def speaking(self) -> bool:
+        return self._speaking
+
+    def set_voice(self, path: Path) -> None:
+        """Prend effet a la phrase suivante : la voix Piper est rechargee a la demande."""
+        self._path = Path(path)
+        self._voice = None
+
+    def stop(self) -> None:
+        """Coupe la phrase en cours (reveil pendant que Dr Vocal parle)."""
+        try:
+            self._stop()
+        except Exception as exc:
+            log.warning("arret de la voix impossible (%s)", exc)
 
     def _piper_synth(self, text: str) -> tuple[np.ndarray, int]:
-        if self._voice is None:
+        voice = self._voice
+        if voice is None:
             from piper import PiperVoice
 
-            self._voice = PiperVoice.load(self._path)
-        chunks = list(self._voice.synthesize(text))
+            voice = self._voice = PiperVoice.load(self._path)
+        chunks = list(voice.synthesize(text))
         audio = np.concatenate([c.audio_int16_array for c in chunks])
         return audio, chunks[0].sample_rate
 
@@ -53,7 +83,10 @@ class Speaker:
             if self._synth == self._piper_synth and not self._path.exists():
                 log.warning("voix Piper absente (%s), phrase ignoree", self._path)
                 return
+            self._speaking = True
             try:
                 await asyncio.to_thread(self._speak_blocking, text)
             except Exception as exc:
                 log.warning("synthese vocale impossible (%s)", exc)
+            finally:
+                self._speaking = False
