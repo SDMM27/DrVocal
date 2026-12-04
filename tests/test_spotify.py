@@ -842,3 +842,34 @@ def test_all_items_caps_the_number_of_pages():
     page = {"items": [{"id": 1}], "next": "https://api.spotify.com/next"}
     c.next.return_value = page
     assert len(_all_items(c, page, 10_000)) == MAX_PAGES
+
+
+# --- confirmations parlees ---
+
+async def test_play_track_says_title_and_artist(client):
+    track = {"name": "Get Lucky", "uri": "spotify:track:7", "artists": [{"name": "Daft Punk"}]}
+    client.search.return_value = _search(tracks=[track])
+    out = await run(client, "spotify.play", query="get lucky")
+    assert out.speak == "Voici Get Lucky de Daft Punk."
+
+
+async def test_play_artist_says_name(client):
+    client.search.return_value = _search(artists=[_item("Stromae", "spotify:artist:5")])
+    out = await run(client, "spotify.play", query="stromae")
+    assert out.speak == "Voici Stromae."
+
+
+@pytest.mark.parametrize("action, args, speak", [
+    ("spotify.pause", {}, "Pause."),
+    ("spotify.resume", {}, "Je reprends."),
+    ("spotify.volume", {"level": "40"}, "Volume à 40."),
+    ("spotify.volume", {"level": "150"}, "Volume à 100."),
+    ("spotify.dj", {}, "Voici le DJ."),
+])
+async def test_control_confirmations(client, action, args, speak):
+    assert (await run(client, action, **args)).speak == speak
+
+
+@pytest.mark.parametrize("action", ["spotify.next", "spotify.previous"])
+async def test_next_previous_stay_quiet(client, action):
+    assert (await run(client, action)).speak is None
