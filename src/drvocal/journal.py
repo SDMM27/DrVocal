@@ -23,7 +23,7 @@ _PAGE = Path(__file__).with_name("journal.html")
 _WAV_NAME = re.compile(r"^[\w.-]+\.wav$")
 _MUTEX_NAME = "Local\\DrVocalJournal"
 _ERROR_ALREADY_EXISTS = 183
-_EVENT_KINDS = ("wake_rejected", "no_speech")
+_EVENT_KINDS = ("wake_rejected", "wake_unverified", "no_speech")
 TITLE = "Dr Vocal — journal"
 
 

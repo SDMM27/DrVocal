@@ -142,3 +142,19 @@ Source : capture reelle « lance MC Pao fausse richesse sur Spotify » (micro Re
 | large-v3-turbo | 5 | 7,0 s | Lance MCPAO fausses richesses sur Spotify. |
 
 Choix : `beam_size = 5` avec `small` (meme duree sur cet ordre). La recherche Spotify trouve « Fausse Richesse » a partir des transcriptions beam 5, pas a partir de beam 1. Piste suivante : `large-v3-turbo` sur la carte graphique (RTX 4060, 8 Go), a mesurer en jeu.
+
+## Faux reveils sur la conversation et verification par transcription, 2026-12-04
+
+Journal du 27/11 au 04/12 : le modele de reveil se declenche 50 a 190 fois par jour sur la conversation (Discord, voix de l'utilisateur) et le son du PC (videos, musique), avec un score de 0,97 a 1,00 dans la majorite des cas. Le seuil et la patience n'y peuvent rien. Le detecteur de parole en ecarte environ 70 %, les autres jouent le bip (20 a 70 par jour), contre 1 a 3 vraies commandes par jour.
+
+Verification : Whisper `small` (processeur, int8, faisceau 5, vocabulaire « salut doc vocal ») transcrit la fenetre audio du reveil, telle que le vrai detecteur (seuil 0,9, patience 2, detecteur de parole) la fournit sur les 80 enregistrements `data/voice/wake/salut_doc_vocal` (75 reveils) et sur 220 captures de faux reveils (`commands/failures`, `captures`). Accepte si le texte contient « salut doc vocal » ou « doc vocal » (`wake_phrase_heard`).
+
+| Fenetre | Apres declenchement | Faisceau | Vrais reveils retrouves | Faux reveils acceptes | Duree mediane |
+|---|---|---|---|---|---|
+| 2,0 s | 0 ms | 1 | 61/75 | 1/6 (phrase reellement dite) | 2,4 s |
+| 2,0 s | 160 ms | 5 | 71/75 | 1/6 (idem) | 1,9 s |
+| 2,6 s | 160 ms | 5 | 75/75 | 1/6 (idem) | 2,1 s |
+
+Sur les fichiers entiers, aucune des 200 captures de faux reveils ne contient la phrase. La duree ne depend presque pas du faisceau ni de la longueur : Whisper encode toujours 30 s.
+
+Choix : fenetre de 2,6 s prise 160 ms apres le declenchement, verification avant le bip (`wake_verify = true`). Cout : environ 2,3 s entre la fin de la phrase et le bip. Les mots dits pendant la verification ne sont pas captes : attendre le bip.

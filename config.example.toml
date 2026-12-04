@@ -27,6 +27,10 @@ wake_models_dir = "models/wake"
 # Seuil de detection du mot de reveil (mesure du 2026-11-03, voir docs/mesures.md).
 wake_threshold = 0.9
 
+# Verifie par transcription que la phrase de reveil a bien ete dite avant de sonner : supprime les
+# reveils sur la conversation ou le son du PC, au prix de ~2,5 s avant le bip (mesure du 2026-12-04).
+wake_verify = true
+
 # Voix Piper pour les lectures (messages Discord, questions de Claude), relatif a la racine du projet.
 tts_voice = "models/piper/fr_FR-siwis-medium.onnx"
 

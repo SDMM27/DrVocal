@@ -130,6 +130,9 @@ async def amain(settings: Settings, screen) -> None:
         def capture_command():
             return ears.record_while(trigger.held, timings.key_max_ms)
     log.info("mode de reveil : %s", mode)
+    wake_vocabulary = ", ".join(settings.wake_phrases)
+    verify_wake = ((lambda audio: transcriber.transcribe(audio, vocabulary=wake_vocabulary))
+                   if mode == "voice" and settings.wake_verify else None)
 
     def push(event: SessionEvent) -> None:
         screen.push(event)
@@ -161,7 +164,8 @@ async def amain(settings: Settings, screen) -> None:
     assistant = Assistant(ears, detector, capture_command, lambda text: parse(text, settings),
                           catalogue, player, speaker, notify=lambda text: push(SessionEvent("text", text)),
                           command_log=command_log, event_log=event_log,
-                          wake_phrases=settings.wake_phrases if mode == "voice" else ())
+                          wake_phrases=settings.wake_phrases if mode == "voice" else (),
+                          verify_wake=verify_wake)
     try:
         await assistant.run()
     finally:

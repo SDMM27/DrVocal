@@ -34,7 +34,9 @@ class WakeDetector:
     bruit) ne reveille pas (mesure du 2026-11-03, voir docs/mesures.md).
     `confirm` recoit les `confirm_window_s` dernieres secondes au moment d'un reveil et
     peut l'ecarter : le modele reagit au souffle du micro de l'utilisateur, un detecteur
-    de parole verifie qu'on a vraiment parle.
+    de parole verifie qu'on a vraiment parle. `last_window` garde les `window_s` dernieres
+    secondes entendues : l'appli y verifie la phrase de reveil par transcription (2,6 s : la phrase
+    entiere, mesure du 2026-12-04, voir docs/mesures.md).
     """
 
     def __init__(
@@ -47,6 +49,7 @@ class WakeDetector:
         patience: int = 2,
         confirm: Callable[[list[np.ndarray]], bool] | None = None,
         confirm_window_s: float = 1.6,
+        window_s: float = 2.6,
         on_rejected: Callable[[float], None] | None = None,
     ) -> None:
         self._paths = list(model_paths)
@@ -58,7 +61,15 @@ class WakeDetector:
         self._above = 0
         self._confirm = confirm
         self._on_rejected = on_rejected
-        self._recent: deque[np.ndarray] = deque(maxlen=math.ceil(confirm_window_s * 1000 / FRAME_MS))
+        self._confirm_frames = math.ceil(confirm_window_s * 1000 / FRAME_MS)
+        window_frames = math.ceil(window_s * 1000 / FRAME_MS)
+        self._window_frames = window_frames
+        self._recent: deque[np.ndarray] = deque(maxlen=max(self._confirm_frames, window_frames))
+
+    def window(self) -> np.ndarray | None:
+        """Les `window_s` dernieres secondes entendues (None avant la premiere trame)."""
+        recent = list(self._recent)[-self._window_frames:]
+        return np.concatenate(recent) if recent else None
 
     def _load(self) -> Any:
         if self._model is None:
@@ -78,7 +89,8 @@ class WakeDetector:
         if self._above >= self._patience:
             self._above = 0
             self._cooldown_left = self._cooldown_frames  # aussi apres un rejet : pas de verification a chaque trame
-            if self._confirm is not None and not self._confirm(list(self._recent)):
+            recent = list(self._recent)
+            if self._confirm is not None and not self._confirm(recent[-self._confirm_frames:]):
                 log.info("reveil ecarte : pas de parole (score %.2f)", score)
                 if self._on_rejected is not None:
                     try:

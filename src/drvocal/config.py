@@ -34,6 +34,7 @@ class Settings:
     push_to_talk_key: str = "mouse5"
     wake_models_dir: Path = Path("models/wake")  # relatif a data_dir() (resolu par l'app)
     wake_threshold: float = 0.9
+    wake_verify: bool = True  # transcrit le reveil et exige la phrase avant le bip (~2,5 s de plus)
     tts_voice: Path = Path("models/piper/fr_FR-siwis-medium.onnx")  # idem, relatif a data_dir()
     sounds: dict[str, Path] = field(default_factory=dict)
     command_log: bool = True
@@ -125,6 +126,7 @@ def load_settings(config_path: Path, store: SecretStore | None = None, *, missin
             push_to_talk_key=key,
             wake_models_dir=Path(data.get("wake_models_dir", "models/wake")),
             wake_threshold=float(data.get("wake_threshold", 0.9)),
+            wake_verify=bool(data.get("wake_verify", True)),
             tts_voice=Path(data.get("tts_voice", "models/piper/fr_FR-siwis-medium.onnx")),
             sounds={str(k): Path(v) for k, v in data.get("sounds", {}).items()},
             command_log=_as_bool(data.get("command_log", True)),

@@ -12,6 +12,7 @@ from drvocal.app import (
     after_wake_phrase,
     register_claude,
     register_notes,
+    wake_phrase_heard,
 )
 from drvocal.audio.mic import FRAME_SAMPLES
 from drvocal.intent import Intent
@@ -632,3 +633,73 @@ async def test_reply_is_journaled():
                           command_log=journal)
     await run_assistant(assistant)
     assert calls == [(False, "Je n'ai pas trouvé")]
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("Salut doc vocal.", True),
+    ("c'est le doc vocal", True),  # premier mot rate par Whisper sur la fenetre du reveil
+    ("Salut de Glocal !", False),
+    ("j'ai envoye un message vocal", False),
+    ("le doc est la", False),
+])
+def test_wake_phrase_heard(text, expected):
+    assert wake_phrase_heard(text, ["salut doc vocal"]) is expected
+
+
+@pytest.fixture
+def no_tail(monkeypatch):
+    monkeypatch.setattr("drvocal.app._WAKE_TAIL_S", 0)
+
+
+PAUSE = [SILENT] * 8  # l'utilisateur attend le bip, joue apres la verification
+
+
+class WindowDetector(Detector):
+    def window(self):
+        return np.ones(10, dtype=np.int16)
+
+
+def build_verified(script, heard, events=None, texts=None):
+    ears, transcribed = make_ears(script, texts)
+    player, catalogue, windows = Player(), FakeCatalogue(), []
+
+    def verify(audio):
+        windows.append(len(audio))
+        if isinstance(heard, Exception):
+            raise heard
+        return heard
+
+    assistant = Assistant(ears, WindowDetector(), lambda: ears.listen(700, 2000, 15000), parse, catalogue, player, Speaker(),
+                          event_log=events, wake_phrases=["salut doc vocal"], verify_wake=verify)
+    return assistant, player, catalogue, windows, transcribed
+
+
+async def test_verified_wake_plays_sound_then_runs_action(no_tail):
+    assistant, player, catalogue, windows, _ = build_verified([WAKE, *PAUSE, SPEECH, *SILENCE_END, *GAP], "Salut doc vocal")
+    await run_assistant(assistant)
+    assert windows == [10] and player.played == ["wake", "success"]
+    assert catalogue.ran == [Intent("spotify.pause", {})]
+
+
+async def test_unverified_wake_is_silent_and_journaled(no_tail):
+    events = Events()
+    assistant, player, catalogue, _, transcribed = build_verified([WAKE, *PAUSE, SPEECH, *SILENCE_END, *GAP],
+                                                                  "Russian Dance Hits", events)
+    await run_assistant(assistant)
+    assert player.played == [] and catalogue.ran == [] and transcribed == []
+    assert events.calls == [("wake_unverified", {"text": "Russian Dance Hits"})]
+
+
+async def test_failing_verification_accepts_the_wake(no_tail):
+    assistant, player, catalogue, _, _ = build_verified([WAKE, *PAUSE, SPEECH, *SILENCE_END, *GAP], RuntimeError("stt"))
+    await run_assistant(assistant)
+    assert player.played == ["wake", "success"] and len(catalogue.ran) == 1
+
+
+async def test_detector_without_window_skips_verification():
+    ears, _ = make_ears([WAKE, SPEECH, *SILENCE_END, *GAP])
+    calls, player = [], Player()
+    assistant = Assistant(ears, Detector(), voice_capture(ears), parse, FakeCatalogue(), player, Speaker(),
+                          wake_phrases=["salut doc vocal"], verify_wake=lambda a: calls.append(a) or "")
+    await run_assistant(assistant)
+    assert calls == [] and player.played == ["wake", "success"]

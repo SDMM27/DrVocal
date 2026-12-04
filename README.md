@@ -83,6 +83,7 @@ Tous les réglages sont dans `config.toml` (modèle : `config.example.toml`). Un
 | `wake_phrases` | `["salut doc vocal"]` | Phrases d'activation, en minuscules. Liste lue par la configuration ; chaque phrase vocale demande son propre modèle `.onnx`. |
 | `wake_models_dir` | `"models/wake"` | Dossier des modèles `*.onnx`, relatif à la racine du projet. Tous les `.onnx` du dossier sont chargés ensemble. Sans modèle, Dr Vocal journalise une erreur et se rabat sur la touche. |
 | `wake_threshold` | `0.9` | Seuil de détection du mot de réveil (voir `docs/mesures.md`). |
+| `wake_verify` | `true` | Transcrit le réveil et exige « salut doc vocal » avant le bip : plus de réveil sur la conversation ou le son du PC, mais environ 2,5 s avant le bip. Attendre le bip pour parler. |
 
 ### Voix, transcription, notes, écran
 
@@ -204,7 +205,7 @@ Si tu t'es trompé ou que la réponse tarde, redis le mot de réveil (en mode to
 
 ### Sons de retour
 
-Réveil : double bip montant. Succès : bip aigu. Échec ou commande non comprise : bip descendant. Claude a fini : bip discret. Rien ne se dit à voix haute sauf pour un message Discord à relire.
+Réveil : double bip montant (avec `wake_verify`, environ 2,5 s après la phrase, le temps de la vérifier). Succès : bip aigu. Échec ou commande non comprise : bip descendant. Claude a fini : bip discret. Rien ne se dit à voix haute sauf pour un message Discord à relire.
 
 ### Commandes reconnues
 
@@ -275,7 +276,7 @@ uv run python tools/install_journal_shortcut.py --remove   # retire le raccourci
 
 Le raccourci `Journal Dr Vocal` lance `.venv\Scripts\pythonw.exe -m drvocal.journal` : lancer d'abord `uv sync`. Une seule fenêtre à la fois.
 
-Les filtres en haut : **Tout**, **Pas compris** (phrase entendue mais aucune action reconnue), **Échecs** (action reconnue mais échouée) et **Faux réveils** (réveil écarté faute de parole, ou réveil sans rien entendre ensuite). Le bouton ▶ réécoute l'audio des commandes non comprises ou échouées. Sans `command_log`, le journal reste vide.
+Les filtres en haut : **Tout**, **Pas compris** (phrase entendue mais aucune action reconnue), **Échecs** (action reconnue mais échouée) et **Faux réveils** (réveil écarté faute de parole, réveil écarté parce que la phrase n'a pas été entendue, ou réveil sans rien entendre ensuite). Le bouton ▶ réécoute l'audio des commandes non comprises ou échouées. Sans `command_log`, le journal reste vide.
 
 ## Lancement au démarrage de Windows
 
