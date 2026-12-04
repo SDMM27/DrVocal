@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from drvocal.intent import Intent, parse
+from drvocal.intent import Intent, looks_like_command, parse
 
 
 @pytest.mark.parametrize("text,action,args", [
@@ -278,3 +278,32 @@ def test_playlist_import_is_not_claude_import(settings):
     for text in ("importe ce titre dans ma playlist X", "ajoute ce titre dans ma playlist X"):
         got = parse(text, settings)
         assert got is None or got.action != "claude.import"
+
+
+@pytest.mark.parametrize("text, action, args", [
+    ("Prends la voix de Tom.", "voice.set", {"name": "tom"}),
+    ("mets la voix Siwis", "voice.set", {"name": "siwis"}),
+    ("Voix Gilles", "voice.set", {"name": "gilles"}),
+    ("Change de voix.", "voice.next", {}),
+    ("une autre voix", "voice.next", {}),
+    ("Tais-toi.", "mode.silent", {}),
+    ("mode silencieux", "mode.silent", {}),
+    ("Reparle.", "mode.speak", {}),
+    ("tu peux parler", "mode.speak", {}),
+    ("mets Daft Punk", "spotify.play", {"query": "Daft Punk"}),
+])
+def test_voice_and_mode_rules(text, action, args, settings):
+    assert parse(text, settings) == Intent(action, args)
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("envoie bonjour à", True),
+    ("Mets le truc là", True),
+    ("coupe le micro de", True),
+    ("Qui a gagné la coupe du monde en 2014 ?", False),
+    ("coupe du monde 2014, qui a gagné ?", False),
+    ("Va-t-il pleuvoir demain ?", False),
+    ("quelle heure est-il", False),
+])
+def test_looks_like_command(text, expected):
+    assert looks_like_command(text) is expected
