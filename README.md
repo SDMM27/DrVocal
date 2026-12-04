@@ -280,7 +280,7 @@ Les filtres en haut : **Tout**, **Pas compris** (phrase entendue mais aucune act
 
 ## Lancement au démarrage de Windows
 
-Enregistre `pythonw.exe -m drvocal` dans la clé `Run` de l'utilisateur (sans droits administrateur, sans console) :
+Enregistre une tâche planifiée utilisateur `DrVocal` (sans droits administrateur, sans console) qui lance `pythonw.exe -m drvocal` à l'ouverture de session, avec 30 s de délai :
 
 ```powershell
 uv run python tools/install_autostart.py
@@ -292,7 +292,13 @@ Pour le retirer :
 uv run python tools/install_autostart.py --remove
 ```
 
-La commande utilise `.venv\Scripts\pythonw.exe` à la racine du projet : lancer d'abord `uv sync`. Le journal est dans `%LOCALAPPDATA%\DrVocal\drvocal.log`.
+La tâche remplace l'ancienne clé `Run` (peu fiable : l'Explorateur peut abandonner l'énumération), dont la valeur `DrVocal` est supprimée à l'installation pour éviter un double lancement. Elle utilise `.venv\Scripts\pythonw.exe` à la racine du projet : lancer d'abord `uv sync`. Le journal est dans `%LOCALAPPDATA%\DrVocal\logs\drvocal.log`.
+
+Une seule instance tourne à la fois : relancer Dr Vocal alors qu'il est déjà actif ne fait rien (« deja lance » dans le journal).
+
+### Icône dans la zone de notification
+
+Dr Vocal affiche une icône « Dr Vocal » (disque bleu avec un micro) près de l'horloge. Son menu : **Ouvrir le journal**, **Ouvrir le dossier des journaux** et **Quitter Dr Vocal** (arrête proprement l'assistant). Windows peut ranger l'icône dans le menu des icônes masquées (flèche ^) ; pour la garder visible, l'épingler depuis Paramètres > Personnalisation > Barre des tâches > Autres icônes de la barre d'état système.
 
 ## Entraîner le mot de réveil sur sa voix
 

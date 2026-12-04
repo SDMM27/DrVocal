@@ -294,6 +294,12 @@ def main(argv: list[str] | None = None) -> int:
                 stream.reconfigure(encoding="utf-8", errors="replace")
         return check()
     log_path = setup_logging()
+    from drvocal.single_instance import acquire_single_instance
+
+    instance = acquire_single_instance()  # garde le mutex vivant jusqu'a la fin du process
+    if instance is None:
+        log.info("deja lance")
+        return 0
     store = default_store()
     try:
         migrate_from_checkout(store)
@@ -328,11 +334,25 @@ def main(argv: list[str] | None = None) -> int:
 
     thread = threading.Thread(target=worker, name="drvocal-loop", daemon=True)
     thread.start()
+
+    def quit_app() -> None:
+        if main_task and not loop.is_closed():
+            loop.call_soon_threadsafe(main_task[0].cancel)
+        try:
+            screen.close()  # debloque screen.run()
+        except Exception:
+            log.exception("fermeture de l'ecran impossible")
+
+    from drvocal.tray import Tray
+
+    tray = Tray(quit_app)
+    tray.start()  # un echec est journalise, jamais fatal
     try:
         screen.run()  # bloquant, thread principal
     except KeyboardInterrupt:
         pass
     finally:
+        tray.stop()
         if main_task and not loop.is_closed():
             loop.call_soon_threadsafe(main_task[0].cancel)
         thread.join(timeout=5)
