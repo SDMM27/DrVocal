@@ -320,7 +320,8 @@ class Assistant:
             return True
         if wake_phrase_heard(text, self._wake_phrases):
             return True
-        log.info("reveil ecarte : phrase non entendue (%r)", text)
+        log.info("reveil ecarte : phrase non entendue")
+        log.debug("fenetre du reveil transcrite : %r", text)  # conversation privee : pas en INFO
         await self._journal_event("wake_unverified", text=text)
         return False
 
