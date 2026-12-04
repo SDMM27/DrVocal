@@ -130,12 +130,9 @@ async def amain(settings: Settings, screen) -> None:
         def capture_command():
             return ears.record_while(trigger.held, timings.key_max_ms)
     log.info("mode de reveil : %s", mode)
-    verify_wake = None
-    if mode == "voice" and settings.wake_verify:
-        wake_vocabulary = ", ".join(settings.wake_phrases)
-
-        def verify_wake(audio):
-            return transcriber.transcribe(audio, vocabulary=wake_vocabulary)
+    wake_vocabulary = ", ".join(settings.wake_phrases)
+    verify_wake = ((lambda audio: transcriber.transcribe(audio, vocabulary=wake_vocabulary))
+                   if mode == "voice" and settings.wake_verify else None)
 
     def push(event: SessionEvent) -> None:
         screen.push(event)
