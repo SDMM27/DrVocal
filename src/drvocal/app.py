@@ -433,6 +433,8 @@ class Assistant:
                 if rest == "":
                     self._player.play("wake")
                     rest = await self._capture()
+                    if rest is None:
+                        return  # reveil seul, rien ensuite : retour en veille, sans son
                 follow = follow if rest is None else rest
             # un mot isole (bruit, "euh") ne relance pas le modele ; une commande courte ("pause") passe
             if follow is None or (len(follow.split()) < FOLLOW_UP_MIN_WORDS and self._parse(follow) is None):

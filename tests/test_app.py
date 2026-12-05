@@ -925,3 +925,24 @@ async def test_follow_up_command_like_noise_is_quiet():
     assistant, player, speaker = talking(["qui a gagné en 2014"], brain=brain, follow=["mets le truc là-bas"])
     await run_assistant(assistant)
     assert speaker.said == ["L'Allemagne."] and player.played == ["wake"]
+
+
+async def test_follow_up_wake_phrase_alone_then_silence_sleeps():
+    brain = FakeBrain("L'Allemagne.", "ne doit pas servir")
+    script = [WAKE, SPEECH, *SILENCE_END, *GAP]
+    ears, _ = make_ears(script, ["qui a gagné en 2014"])
+    follow = iter(["Docteur Vocal"])
+
+    async def capture_follow_up():
+        return next(follow, None)
+
+    async def capture():
+        return None
+
+    speaker = TalkingSpeaker()
+    assistant = Assistant(ears, Detector(), voice_capture(ears), parse, FakeCatalogue(), Player(), speaker,
+                          talk=True, brain=brain, capture_follow_up=capture_follow_up,
+                          wake_phrases=("docteur vocal",))
+    assistant._capture = capture  # la seconde ecoute n'entend rien
+    await run_assistant(assistant)
+    assert len(brain.questions) == 1 and speaker.said == ["L'Allemagne."]
