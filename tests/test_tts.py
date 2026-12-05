@@ -55,7 +55,7 @@ async def test_one_sentence_at_a_time(tmp_path):
 
 async def test_set_voice_reloads(tmp_path):
     speaker = Speaker(tmp_path / "a.onnx", synth=lambda t: (AUDIO, 1), play=lambda a, r: None)
-    speaker._voice = object()
+    speaker._voice = (tmp_path / "a.onnx", object())
     speaker.set_voice(tmp_path / "b.onnx")
     assert speaker.voice_path == tmp_path / "b.onnx"
     assert speaker._voice is None

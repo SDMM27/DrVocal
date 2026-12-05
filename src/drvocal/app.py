@@ -413,6 +413,7 @@ class Assistant:
 
     async def _handle(self, text: str) -> None:
         """Regles d'abord ; sinon question libre, puis fenetre de suite tant que la conversation continue."""
+        follow_up = False
         while True:
             # copie tout de suite : une action Discord reecoute plus tard et ecraserait ces attributs
             audio, stt_ms = self._ears.last_audio, self._ears.last_stt_ms
@@ -423,17 +424,27 @@ class Assistant:
                 else:
                     self._spawn(self._run_action(intent, text, audio, stt_ms))
                 return
-            if not await self._answer(text, audio, stt_ms) or self._capture_follow_up is None:
+            if not await self._answer(text, audio, stt_ms, follow_up) or self._capture_follow_up is None:
                 return
             follow = await self._capture_follow_up()
+            if follow is not None and self._wake_phrases:
+                # "Docteur Vocal, mets Daft Punk" dans la fenetre : la phrase de reveil n'est pas la commande
+                rest = after_wake_phrase(follow, self._wake_phrases)
+                if rest == "":
+                    self._player.play("wake")
+                    rest = await self._capture()
+                follow = follow if rest is None else rest
             # un mot isole (bruit, "euh") ne relance pas le modele ; une commande courte ("pause") passe
             if follow is None or (len(follow.split()) < FOLLOW_UP_MIN_WORDS and self._parse(follow) is None):
                 log.info("fin de la conversation")
                 return
-            text = follow
+            text, follow_up = follow, True
 
-    async def _answer(self, text: str, audio: np.ndarray | None, stt_ms: int | None) -> bool:
+    async def _answer(self, text: str, audio: np.ndarray | None, stt_ms: int | None, follow_up: bool = False) -> bool:
         """Repond a une phrase non reconnue ; vrai si une reponse a ete dite."""
+        if follow_up and looks_like_command(text):
+            log.info("fenetre de suite : commande non comprise, ignoree")  # bruit ou conversation : sans son
+            return False
         if self._brain is None or not self._talk or self._silent or looks_like_command(text):
             log.info("commande non comprise")
             await self._journal(text, None, None, audio, stt_ms, None)

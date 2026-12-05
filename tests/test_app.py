@@ -901,3 +901,27 @@ async def test_silent_mode_persists():
     prefs = FakePrefs()
     assistant, player, speaker = await _voice_run("chut", prefs, VOICES)
     assert prefs.silent is True and assistant.silent and speaker.said == [] and player.played == ["wake", "success"]
+
+
+async def test_follow_up_strips_wake_phrase():
+    brain = FakeBrain("L'Allemagne.")
+    catalogue = FakeCatalogue()
+    script = [WAKE, SPEECH, *SILENCE_END, *GAP]
+    ears, _ = make_ears(script, ["qui a gagné en 2014"])
+    follow = iter(["Docteur Vocal, pause"])
+
+    async def capture_follow_up():
+        return next(follow, None)
+
+    assistant = Assistant(ears, Detector(), voice_capture(ears), parse, catalogue, Player(), TalkingSpeaker(),
+                          talk=True, brain=brain, capture_follow_up=capture_follow_up,
+                          wake_phrases=("docteur vocal",))
+    await run_assistant(assistant)
+    assert catalogue.ran == [Intent("spotify.pause", {})]
+
+
+async def test_follow_up_command_like_noise_is_quiet():
+    brain = FakeBrain("L'Allemagne.")
+    assistant, player, speaker = talking(["qui a gagné en 2014"], brain=brain, follow=["mets le truc là-bas"])
+    await run_assistant(assistant)
+    assert speaker.said == ["L'Allemagne."] and player.played == ["wake"]

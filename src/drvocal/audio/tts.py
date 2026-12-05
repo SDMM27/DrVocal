@@ -4,6 +4,7 @@ import asyncio
 import logging
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -35,7 +36,7 @@ class Speaker:
     def __init__(self, voice_path: Path, synth: Synth | None = None, play: Play | None = None,
                  stop: Callable[[], None] | None = None) -> None:
         self._path = Path(voice_path)
-        self._voice = None
+        self._voice: tuple[Path, Any] | None = None  # (chemin, voix Piper chargee)
         self._synth = synth or self._piper_synth
         self._play = play or _play_default
         self._stop = stop or _stop_default
@@ -63,11 +64,13 @@ class Speaker:
             log.warning("arret de la voix impossible (%s)", exc)
 
     def _piper_synth(self, text: str) -> tuple[np.ndarray, int]:
-        voice = self._voice
-        if voice is None:
+        path = self._path
+        cached = self._voice
+        if cached is None or cached[0] != path:  # voix changee pendant un chargement : on recharge la bonne
             from piper import PiperVoice
 
-            voice = self._voice = PiperVoice.load(self._path)
+            cached = self._voice = (path, PiperVoice.load(path))
+        voice = cached[1]
         chunks = list(voice.synthesize(text))
         audio = np.concatenate([c.audio_int16_array for c in chunks])
         return audio, chunks[0].sample_rate
