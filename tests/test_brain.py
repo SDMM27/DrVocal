@@ -152,8 +152,8 @@ async def test_announced_search_is_done_for_the_model():
     search = FakeSearch()
     chat = FakeChat(_text("Je vais vérifier cela pour vous."), _text("Le PSG a gagné."))
     brain = OllamaBrain("http://x", "m", search, chat=chat)  # type: ignore[arg-type]
-    assert await brain.ask("Le PSG a joué contre qui ?", []) == "Le PSG a gagné."
-    assert search.queries == ["Le PSG a joué contre qui ?"]
+    assert await brain.ask("Qui a écrit Germinal ?", []) == "Le PSG a gagné."
+    assert search.queries == ["Qui a écrit Germinal ?"]
     assert "tools" not in chat.bodies[1]
 
 
