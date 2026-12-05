@@ -40,7 +40,7 @@ Cela revient sur deux anti-objectifs de la conception d'origine (« il ne conver
 - Windows 11, un utilisateur, français.
 - Machine : RTX 4060 8 Go. Ollama 0.40 est installé avec `qwen3.5:9b` (6,6 Go), ce qui laisse peu de mémoire vidéo au jeu et à Whisper. C'est le risque principal de cette version (voir Approches).
 - Micro partagé avec Discord : les amis entendent les questions ; la voix de Dr Vocal sort par les haut-parleurs ou le casque, pas dans Discord.
-- Le modèle reste local (`localhost` vers Ollama). Seules les recherches web sortent, vers ollama.com, et seulement quand le modèle en demande une.
+- Le modèle reste local (`localhost` vers Ollama). Seules les recherches web sortent, vers ollama.com : quand le modèle en demande une, ou d'office pour une question d'actualité (voir Recherche web).
 - Le code existant : `app.py` (boucle de réveil, `_parse`, `_run_action`), `audio/tts.py` (`Speaker`, voix chargée une fois), `config.py` (`tts_voice`), `tray.py` (icône, encore non commitée sur `fix/faux-reveils`).
 
 ## Approches considérées
@@ -66,7 +66,8 @@ Le modèle local est modeste et ne connaît rien de récent : il peut faire une 
 
 - **Moteur choisi par l'utilisateur : la recherche web d'Ollama** (`POST https://ollama.com/api/web_search`, en-tête `Authorization: Bearer <clé>`, corps `{"query", "max_results"}`, réponse : titre, url, contenu par résultat). Écartés : DuckDuckGo via `ddgs` (gratuit, sans clé, mais non officiel et fragile) et Brave Search (clé et carte bancaire).
 - **Clé** : compte ollama.com de l'utilisateur, clé rangée avec les autres secrets (`secrets_store.py`), jamais dans `config.toml` ni dans le journal. Sans clé, la recherche est désactivée et le modèle répond seul.
-- **Déclenchement** : c'est le modèle qui décide, par appel d'outil (`tools` de `/api/chat`, un outil `recherche_web(requete)`). Le prompt système l'oriente : chercher pour l'actualité, les résultats récents, la météo, les prix, ou quand il n'est pas sûr ; répondre seul sinon. Au plus une ou deux recherches par question.
+- **Déclenchement d'office (révisé le 2026-12-05, accord de l'utilisateur)** : mesuré sur `qwen3.5:9b`, le modèle n'appelle l'outil que deux fois sur cinq pour un score récent et invente le reste du temps. Une question qui contient un mot d'actualité (hier, aujourd'hui, demain, dernier, récent, actuel, score, résultat, classement, match, joue, météo, température, prix, coûte, cours, actualité…) est donc cherchée avant d'interroger le modèle, et une réponse qui annonce une vérification sans la faire (« je vais vérifier ») est relancée après une recherche. Conséquence acceptée : certaines questions sans rapport avec l'actualité (« le dernier roi de France ») partent aussi vers ollama.com.
+- **Déclenchement par le modèle** : pour le reste, c'est le modèle qui décide, par appel d'outil (`tools` de `/api/chat`, un outil `recherche_web(requete)`). Le prompt système l'oriente : chercher pour l'actualité, les résultats récents, la météo, les prix, ou quand il n'est pas sûr ; répondre seul sinon. Au plus une ou deux recherches par question.
 - **Fournisseur interchangeable** : la recherche est un composant à part, pour pouvoir passer à un autre moteur sans toucher au cerveau.
 - **Limites et pannes** : délai maximal ; en cas d'erreur ou de quota atteint, le modèle répond sans recherche et le dit (« sans pouvoir vérifier, … »).
 - **Latence** : une question avec recherche prend plus longtemps (recherche puis second passage du modèle). Un son court ou une phrase (« je cherche ») signale l'attente si elle dépasse environ deux secondes, sauf en mode silencieux.

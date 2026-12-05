@@ -19,7 +19,7 @@
 - Aucune action exécutée par le modèle : il ne renvoie que du texte.
 - Panne d'Ollama ou de la recherche : jamais d'exception jusqu'à la boucle ; phrase d'excuse (ou son d'échec en silencieux).
 - Clé Ollama dans `SecretStore` sous le nom `ollama_api_key`, jamais dans `config.toml` ni dans le journal.
-- Réseau sortant nouveau : uniquement `https://ollama.com/api/web_search`, et seulement sur demande d'outil du modèle.
+- Réseau sortant nouveau : uniquement `https://ollama.com/api/web_search`, sur demande d'outil du modèle ou d'office pour une question d'actualité (révision acceptée par l'utilisateur, voir la conception).
 - Textes UI et commentaires en français sans accents dans le code (style du dépôt), avec accents dans les phrases parlées.
 - Vérifications : `uv run ruff check .`, `uv run pyright`, `uv run pytest -m "not slow"`.
 
