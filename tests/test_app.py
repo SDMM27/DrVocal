@@ -936,8 +936,10 @@ async def test_follow_up_wake_phrase_alone_then_silence_sleeps():
     async def capture_follow_up():
         return next(follow, None)
 
+    heard = iter(["qui a gagné en 2014"])  # premiere ecoute : la question ; seconde : rien
+
     async def capture():
-        return None
+        return next(heard, None)
 
     speaker = TalkingSpeaker()
     assistant = Assistant(ears, Detector(), voice_capture(ears), parse, FakeCatalogue(), Player(), speaker,
