@@ -57,7 +57,78 @@ def migrate_from_checkout(store: SecretStore) -> list[str]:
     return migrate_legacy(root, config_dir(), store) if root is not None else []
 
 
-async def amain(settings: Settings, screen) -> None:
+def _make_brain(settings: Settings, on_search):
+    """Cerveau Ollama des questions libres ; None si desactive ou sans voix (il ne servirait a rien)."""
+    if not (settings.talk and settings.brain_enabled):
+        return None
+    from drvocal.brain import OllamaBrain
+    from drvocal.websearch import OllamaWebSearch
+
+    search = None
+    if settings.web_search_enabled and settings.ollama_api_key:
+        search = OllamaWebSearch(settings.ollama_api_key)
+    elif settings.web_search_enabled:
+        log.info("recherche web desactivee : aucune cle Ollama (tools/set_ollama_key.py)")
+    log.info("questions libres : %s sur %s, recherche web %s", settings.brain_model, settings.brain_url,
+             "active" if search else "inactive")
+    return OllamaBrain(settings.brain_url, settings.brain_model, search, timeout=settings.brain_timeout_s,
+                       on_search=on_search)
+
+
+async def _warm_up(settings: Settings) -> None:
+    """Charge le modele dans Ollama au demarrage, pour que la premiere question n'attende pas ; jamais fatal."""
+    import json
+    import urllib.request
+
+    def blocking() -> None:
+        body = json.dumps({"model": settings.brain_model, "messages": [], "keep_alive": "30m"}).encode()
+        req = urllib.request.Request(f"{settings.brain_url.rstrip('/')}/api/chat", data=body, method="POST",
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            resp.read()
+
+    try:
+        await asyncio.to_thread(blocking)
+        log.info("modele %s charge", settings.brain_model)
+    except Exception as exc:
+        log.warning("Ollama injoignable ou modele %s absent (%s) : questions libres indisponibles",
+                    settings.brain_model, exc)
+
+
+def voice_controls(settings: Settings):
+    """Preferences gardees et voix Piper installees (dossier de tts_voice)."""
+    from drvocal.prefs import Prefs
+    from drvocal.voices import list_voices
+
+    return Prefs(config_dir() / "prefs.json"), list_voices(_rooted(settings.tts_voice).parent)
+
+
+def assistant_menu(slot: list, voices: dict[str, Path], call) -> list:
+    """Entrees de l'icone : voix et mode silencieux, appliquees dans la boucle asyncio (`call`)."""
+    from drvocal.tray import Check, Submenu
+    from drvocal.voices import spoken_name
+
+    def choose(key: str):
+        def run() -> None:
+            if slot:
+                call(lambda: slot[0].set_voice(key))
+        return run
+
+    def toggle_silent() -> None:
+        if slot:
+            call(lambda: slot[0].set_silent(not slot[0].silent))
+
+    entries: list = []
+    if voices:
+        entries.append(Submenu("Voix", [Check(spoken_name(path), choose(key),
+                                              lambda key=key: bool(slot) and slot[0].current_voice() == key)
+                                        for key, path in sorted(voices.items())]))
+    entries.append(Check("Mode silencieux", toggle_silent, lambda: bool(slot) and slot[0].silent))
+    return entries
+
+
+async def amain(settings: Settings, screen, prefs=None, voices: dict[str, Path] | None = None,
+                slot: list | None = None) -> None:
     from drvocal.actions import Catalogue
     from drvocal.app import (
         Assistant,
@@ -79,7 +150,10 @@ async def amain(settings: Settings, screen) -> None:
     loop = asyncio.get_running_loop()
     timings = Timings()
     player = SoundPlayer({k: _rooted(v) for k, v in settings.sounds.items()})
-    speaker = Speaker(_rooted(settings.tts_voice))
+    from drvocal.voices import resolve_voice
+
+    voices = voices or {}
+    speaker = Speaker(resolve_voice(prefs.voice if prefs is not None else None, voices, _rooted(settings.tts_voice)))
     vad = SileroVAD()
 
     def fresh_vad():
@@ -161,11 +235,32 @@ async def amain(settings: Settings, screen) -> None:
     background.add(preload)
     preload.add_done_callback(background.discard)
 
+    def on_search(query: str) -> None:
+        log.info("recherche web : %s", query)  # ce qui sort sur le reseau reste visible
+        if event_log is not None:
+            try:
+                event_log("web_search", query=query)
+            except Exception:
+                log.exception("journal des evenements en erreur")
+
+    brain = _make_brain(settings, on_search)
+    if brain is not None:
+        warm = loop.create_task(_warm_up(settings))
+        background.add(warm)
+        warm.add_done_callback(background.discard)
+    follow_up_ms = int(settings.follow_up_s * 1000)
+
+    def capture_follow_up():
+        return ears.listen(timings.command_silence_ms, follow_up_ms, timings.command_max_ms)
+
     assistant = Assistant(ears, detector, capture_command, lambda text: parse(text, settings),
                           catalogue, player, speaker, notify=lambda text: push(SessionEvent("text", text)),
                           command_log=command_log, event_log=event_log,
                           wake_phrases=settings.wake_phrases if mode == "voice" else (),
-                          verify_wake=verify_wake)
+                          verify_wake=verify_wake, talk=settings.talk, brain=brain, prefs=prefs, voices=voices,
+                          capture_follow_up=capture_follow_up if mode == "voice" and follow_up_ms > 0 else None)
+    if slot is not None:
+        slot.append(assistant)
     try:
         await assistant.run()
     finally:
@@ -314,10 +409,12 @@ def main(argv: list[str] | None = None) -> int:
     screen = SecondScreen(settings.second_screen_index)
     loop = asyncio.new_event_loop()
     main_task: list[asyncio.Task] = []
+    prefs, voices = voice_controls(settings)
+    slot: list = []  # l'assistant, une fois cree dans la boucle : l'icone le pilote
 
     def worker() -> None:
         asyncio.set_event_loop(loop)
-        task = loop.create_task(amain(settings, screen))
+        task = loop.create_task(amain(settings, screen, prefs, voices, slot))
         main_task.append(task)
         try:
             loop.run_until_complete(task)
@@ -345,7 +442,11 @@ def main(argv: list[str] | None = None) -> int:
 
     from drvocal.tray import Tray
 
-    tray = Tray(quit_app)
+    def in_loop(action) -> None:
+        if not loop.is_closed():
+            loop.call_soon_threadsafe(action)
+
+    tray = Tray(quit_app, extra=assistant_menu(slot, voices, in_loop))
     tray.start()  # un echec est journalise, jamais fatal
     try:
         screen.run()  # bloquant, thread principal

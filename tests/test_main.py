@@ -1,6 +1,7 @@
 import logging
 import subprocess
 import sys
+from pathlib import Path
 
 from drvocal.__main__ import check, load_config, setup_logging
 from drvocal.secrets_store import SecretStore
@@ -133,3 +134,61 @@ def test_claude_voice_is_built_and_started_with_valid_projects(settings, monkeyp
     notify("a")
     error("b")
     assert [(e.kind, e.text) for e in pushed] == [("text", "a"), ("error", "b")]
+
+
+# --- assistant conversationnel : cerveau et menu de l'icone ---
+
+def _settings(**changes):
+    from dataclasses import replace
+
+    from drvocal.config import load_settings
+    return replace(load_settings(Path("absent.toml"), missing_ok=True), **changes)
+
+
+def test_brain_without_key_has_no_search():
+    from drvocal.__main__ import _make_brain
+    brain = _make_brain(_settings(ollama_api_key=""), on_search=None)
+    assert brain is not None and brain._search is None
+
+
+def test_brain_with_key_searches():
+    from drvocal.__main__ import _make_brain
+    brain = _make_brain(_settings(ollama_api_key="k"), on_search=None)
+    assert brain is not None and brain._search is not None
+
+
+def test_no_brain_when_silent_by_config():
+    from drvocal.__main__ import _make_brain
+    assert _make_brain(_settings(talk=False), on_search=None) is None
+    assert _make_brain(_settings(brain_enabled=False), on_search=None) is None
+
+
+def test_assistant_menu_drives_assistant_in_loop():
+    from drvocal.__main__ import assistant_menu
+
+    class FakeAssistant:
+        silent = False
+        voice = "siwis"
+
+        def set_voice(self, key):
+            self.voice = key
+
+        def set_silent(self, value):
+            self.silent = value
+
+        def current_voice(self):
+            return self.voice
+
+    slot: list = []
+    queued: list = []
+    voices = {"siwis": Path("fr_FR-siwis-medium.onnx"), "tom": Path("fr_FR-tom-medium.onnx")}
+    voice_menu, silent = assistant_menu(slot, voices, queued.append)
+    voice_menu.entries[1].action()  # assistant pas encore cree : rien
+    assert queued == []
+    slot.append(FakeAssistant())
+    voice_menu.entries[1].action()
+    silent.action()
+    for run in queued:
+        run()
+    assert slot[0].voice == "tom" and slot[0].silent is True
+    assert voice_menu.entries[1].checked() is True and silent.checked() is True

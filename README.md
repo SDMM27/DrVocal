@@ -9,17 +9,17 @@ La conception complète (objectifs, anti-objectifs, décisions) est dans `docs/s
 - **Spotify** (compte Premium) : lance un titre, un album, un artiste ou une playlist par son nom ; pause, reprise, suivant, précédent, volume.
 - **Discord** via un bot personnel : écrire un message dans un salon, se déplacer dans un salon vocal, muter un autre membre (mute serveur), se muter ou se mettre en sourdine.
 - **Notes** : le texte dicté est enregistré mot pour mot dans un nouveau fichier `.txt` daté.
+- **Discussion** : il confirme ses actions à voix haute (« Voici Get Lucky de Daft Punk ») et répond aux questions libres (« qui a gagné la coupe du monde en 2014 ? ») avec un modèle de langage local (Ollama), qui peut faire une recherche web pour être plus précis. Voir « Discuter avec Dr Vocal ».
 - **Claude Code** (facultatif) : un prompt dicté lance une session Claude Code en arrière-plan, sur ton abonnement, dans le dossier d'un projet que tu nommes ; « importe mes sessions Claude » les ouvre ensuite dans l'app Claude.
 
-Tout est local : réveil, détection de fin de phrase, transcription (faster-whisper), compréhension (règles, sans réseau ni modèle de langage) et voix (Piper). Seules les actions Spotify, Discord et Claude Code passent par le réseau, et seulement après un réveil.
+Tout est local : réveil, détection de fin de phrase, transcription (faster-whisper), compréhension des commandes (règles, sans réseau ni modèle de langage), réponses aux questions (modèle Ollama sur ton PC) et voix (Piper). Seules les actions Spotify, Discord et Claude Code, et les recherches web que le modèle décide de faire, passent par le réseau, et seulement après un réveil.
 
 ## Ce que Dr Vocal ne fait pas
 
 - Il ne supprime aucun fichier et ne ferme ni le jeu ni Discord : ces actions n'existent pas dans son catalogue. Seules les actions enregistrées sont exécutables.
 - Il n'écrase jamais une note : chaque note crée un nouveau fichier.
 - Il n'écrit pas sur Discord depuis ton compte (pas de selfbot) : les messages paraissent sous le nom du bot.
-- Il ne converse pas librement : il exécute des actions, et tout échange ouvert passe par Claude Code.
-- Il ne parle pas par défaut, pour ne pas couvrir le jeu.
+- Le modèle de langage n'exécute aucune action : il ne fait que répondre. Seules les règles de commande agissent.
 - Il ne fonctionne que sous Windows, pour un seul utilisateur.
 - **Aucun raccourci clavier n'est simulé par défaut** (`simulated_hotkeys_enabled = false`). Simuler des touches (`SendInput`) pendant qu'un jeu est au premier plan peut être vu comme de l'automatisation par un anti-cheat (la règle de CS2 est large, et des faux positifs sont rapportés). Le risque n'est pas écarté par les sources consultées : voir `docs/anti-triche.md` avant d'activer l'option. Par défaut, tu te mutes via le bot Discord (qui doit être configuré, et tu dois être dans un salon vocal). Le mode « touche à maintenir » lit seulement l'état d'une touche et n'envoie rien au jeu.
 
@@ -39,9 +39,25 @@ Pour le bot Discord (facultatif) : `uv sync --extra discord`.
 
 Vérifications de développement (lancées aussi par la CI) : `uv run ruff check .`, `uv run pyright`, `uv run pytest -m "not slow"`.
 
+### Discuter avec Dr Vocal
+
+Tout ce qui n'est pas une commande connue part vers un modèle de langage local, et la réponse (une ou deux phrases) est lue à voix haute. Après une réponse, il écoute encore quelques secondes sans mot de réveil (mode `voice`) : « et en 2018 ? » enchaîne.
+
+1. Installer [Ollama](https://ollama.com/download), puis le modèle : `ollama pull qwen3.5:9b` (6,6 Go). Sur une carte de 8 Go, il partage la mémoire vidéo avec le jeu : si le jeu ralentit pendant une réponse, choisir un modèle plus petit dans `brain_model`.
+2. Facultatif, recherche web : créer une clé sur ollama.com (Settings > Keys), puis `uv run python tools/set_ollama_key.py`. La clé va dans le coffre chiffré, jamais dans `config.toml`. Sans clé, le modèle répond seul. Les recherches envoyées à ollama.com figurent dans le journal (`web_search`).
+3. Réglages dans `config.toml` : `talk`, `brain_enabled`, `brain_model`, `brain_url`, `web_search_enabled`, `follow_up_s` (voir `config.example.toml`).
+
+Phrases utiles :
+
+- « tais-toi » / « mode silencieux » : plus aucune phrase, seulement les sons ; les questions libres ne sont plus traitées. « reparle » pour revenir.
+- « change de voix », « prends la voix de Tom » : voix parmi celles installées dans `models/piper`. Le choix est gardé au prochain lancement.
+- L'icône de la barre des tâches propose aussi « Voix » et « Mode silencieux ».
+
+Une phrase qui commence comme une commande (« mets… », « envoie… ») mais n'est pas comprise reçoit « je n'ai pas compris la commande » au lieu d'une réponse du modèle. Pendant qu'il parle, le mot de réveil est ignoré (il pourrait l'entendre dans sa propre voix) ; en mode touche, appuyer sur la touche coupe la phrase.
+
 ### Voix Piper
 
-La voix qui lit les messages Discord n'est pas dans le dépôt. Télécharger la voix par défaut dans `models/piper` :
+La voix de Dr Vocal (confirmations, réponses, lecture des messages Discord) n'est pas dans le dépôt. Télécharger la voix par défaut dans `models/piper` :
 
 ```powershell
 uv run python -m piper.download_voices fr_FR-siwis-medium --data-dir models/piper

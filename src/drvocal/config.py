@@ -41,6 +41,14 @@ class Settings:
     stt_hotwords: bool = True
     stt_vocabulary: list[str] = field(default_factory=list)
     claude_command: str | None = None  # chemin de claude.exe ; sinon cherche dans le PATH
+    talk: bool = True  # confirmations et reponses parlees (le mode silencieux se change a la voix)
+    brain_enabled: bool = True  # questions libres vers Ollama
+    brain_model: str = "qwen3.5:9b"
+    brain_url: str = "http://localhost:11434"
+    brain_timeout_s: float = 30.0
+    web_search_enabled: bool = True  # recherche web Ollama, seulement si la cle est enregistree
+    ollama_api_key: str = ""  # coffre chiffre (tools/set_ollama_key.py), jamais dans config.toml
+    follow_up_s: float = 6.0  # ecoute sans mot de reveil apres une reponse
 
 
 def _as_bool(value: object) -> bool:
@@ -133,6 +141,14 @@ def load_settings(config_path: Path, store: SecretStore | None = None, *, missin
             stt_hotwords=_as_bool(data.get("stt_hotwords", True)),
             stt_vocabulary=_as_str_list(data.get("stt_vocabulary", [])),
             claude_command=str(data["claude_command"]).strip() or None if "claude_command" in data else None,
+            talk=_as_bool(data.get("talk", True)),
+            brain_enabled=_as_bool(data.get("brain_enabled", True)),
+            brain_model=str(data.get("brain_model", "qwen3.5:9b")).strip(),
+            brain_url=str(data.get("brain_url", "http://localhost:11434")).strip(),
+            brain_timeout_s=float(data.get("brain_timeout_s", 30.0)),
+            web_search_enabled=_as_bool(data.get("web_search_enabled", True)),
+            ollama_api_key=secret("ollama_api_key"),
+            follow_up_s=float(data.get("follow_up_s", 6.0)),
         )
     except (TypeError, ValueError, AttributeError) as e:
         raise ConfigError(f"Valeur invalide dans {config_path} : {e}") from e

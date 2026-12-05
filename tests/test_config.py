@@ -160,3 +160,23 @@ def test_claude_command_defaults_to_none_and_loads(tmp_path):
     assert load_settings(empty_config(tmp_path)).claude_command is None
     s = load_settings(write_config(tmp_path, 'claude_command = "C:/bin/claude.exe"'))
     assert s.claude_command == "C:/bin/claude.exe"
+
+
+def test_assistant_defaults(tmp_path):
+    s = load_settings(empty_config(tmp_path), FakeStore())
+    assert s.talk is True and s.brain_enabled is True and s.web_search_enabled is True
+    assert (s.brain_model, s.brain_url, s.follow_up_s) == ("qwen3.5:9b", "http://localhost:11434", 6.0)
+    assert s.ollama_api_key == ""
+
+
+def test_assistant_settings_and_key(tmp_path):
+    cfg = 'talk = false\nbrain_model = "qwen3.5:4b"\nfollow_up_s = 4\nweb_search_enabled = false'
+    s = load_settings(write_config(tmp_path, cfg), FakeStore(ollama_api_key="k"))
+    assert (s.talk, s.brain_model, s.follow_up_s, s.web_search_enabled) == (False, "qwen3.5:4b", 4.0, False)
+    assert s.ollama_api_key == "k"
+
+
+def test_example_config_loads(tmp_path):
+    from pathlib import Path
+    example = Path(__file__).parent.parent / "config.example.toml"
+    assert load_settings(example, FakeStore()).brain_enabled is True

@@ -391,10 +391,9 @@ class Assistant:
         if self._prefs is not None:
             self._prefs.silent = self._silent
 
-    def voice_names(self) -> list[tuple[str, bool]]:
-        """(nom parle, voix courante) pour chaque voix installee, dans l'ordre alphabetique."""
+    def current_voice(self) -> str | None:
         current = getattr(self._speaker, "voice_path", None)
-        return [(spoken_name(path), path == current) for _, path in sorted(self._voices.items())]
+        return next((key for key, path in self._voices.items() if path == current), None)
 
     def set_voice(self, key: str) -> bool:
         path = self._voices.get(key)

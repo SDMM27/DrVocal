@@ -47,7 +47,7 @@ L'utilisateur joue à Rocket League, CS2, Red Dead Redemption 2, Pummel Party et
 
 ## Comportement
 
-**Boucle normale :** mot de réveil → petit son → l'utilisateur parle → la fin de phrase est détectée → la demande est transcrite → l'action est exécutée → petit son de succès ou d'échec. Pas de voix par défaut, pour ne pas couvrir le jeu.
+**Boucle normale :** mot de réveil → petit son → l'utilisateur parle → la fin de phrase est détectée → la demande est transcrite → l'action est exécutée → petit son de succès ou d'échec. Pas de voix par défaut, pour ne pas couvrir le jeu. *(Révisé le 2026-12-05 : Dr Vocal confirme et répond à voix haute, avec un mode silencieux ; voir `2026-12-05-assistant-conversationnel-design.md`.)*
 
 **Incompréhension :** un son d'échec et aucune action. Dr Vocal ne devine jamais une action à risque. **[Décision de Claude]**
 
