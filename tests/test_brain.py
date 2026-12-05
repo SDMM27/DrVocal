@@ -125,3 +125,43 @@ async def test_tool_call_without_tools_ends():
     chat = FakeChat(_tool_call("a"))
     chat.replies[0]["message"]["content"] = "Je ne sais pas."
     assert await OllamaBrain("http://x", "m", None, chat=chat).ask("q", []) == "Je ne sais pas."
+
+
+@pytest.mark.parametrize("question, expected", [
+    ("Quel est le score du dernier match du PSG ?", True),
+    ("Quel temps fait-il à Lyon aujourd’hui ?", True),
+    ("Combien coûte un bitcoin ?", True),
+    ("Qui a gagné la coupe du monde 2014 ?", False),
+    ("Combien font 7 fois 8 ?", False),
+])
+def test_needs_search(question, expected):
+    from drvocal.brain import needs_search
+    assert needs_search(question) is expected
+
+
+async def test_news_question_searched_before_asking():
+    search = FakeSearch()
+    chat = FakeChat(_text("Le PSG a gagné deux à un."))
+    brain = OllamaBrain("http://x", "m", search, chat=chat)  # type: ignore[arg-type]
+    await brain.ask("Quel est le score du PSG hier ?", [])
+    assert search.queries == ["Quel est le score du PSG hier ?"]
+    assert chat.bodies[0]["messages"][-1]["role"] == "tool"
+
+
+async def test_announced_search_is_done_for_the_model():
+    search = FakeSearch()
+    chat = FakeChat(_text("Je vais vérifier cela pour vous."), _text("Le PSG a gagné."))
+    brain = OllamaBrain("http://x", "m", search, chat=chat)  # type: ignore[arg-type]
+    assert await brain.ask("Le PSG a joué contre qui ?", []) == "Le PSG a gagné."
+    assert search.queries == ["Le PSG a joué contre qui ?"]
+    assert "tools" not in chat.bodies[1]
+
+
+async def test_announce_without_search_engine_is_kept():
+    chat = FakeChat(_text("Je vais vérifier."))
+    assert await OllamaBrain("http://x", "m", None, chat=chat).ask("q", []) == "Je vais vérifier."
+
+
+def test_needs_search_for_fixtures():
+    from drvocal.brain import needs_search
+    assert needs_search("Contre qui joue le PSG ?")

@@ -4,6 +4,7 @@ import json
 import logging
 import re
 import time
+import unicodedata
 import urllib.request
 from collections.abc import Awaitable, Callable
 from datetime import date
@@ -36,6 +37,14 @@ TOOL = {
 }
 _MONTHS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre",
            "novembre", "décembre")
+# Le petit modele local appelle l'outil moins d'une fois sur deux pour l'actualite (mesure du 2026-12-05) :
+# ces questions sont cherchees d'office, et une reponse qui annonce une verification sans la faire est relancee.
+_NEEDS_SEARCH = re.compile(
+    r"\b(?:hier|aujourd'?hui|ce soir|ce matin|cette semaine|ce week-?end|demain|en ce moment|actuel(?:le)?s?|"
+    r"actuellement|derni(?:er|ere)s?|recente?s?|recemment|score|resultats?|classement|matchs?|joue(?:nt)?|"
+    r"meteo|temps fait|temperature|pleuvoir|prix|coute|cours|actualites?|news|nouvelles)\b")
+_ANNOUNCE = re.compile(r"\bje (?:vais (?:verifier|chercher|rechercher|consulter)|dois verifier|consulte|cherche|"
+                       r"verifie|recherche)\b")
 _MARKUP = re.compile(r"[*_#`]+|^\s*(?:[-•]|\d+[.)])\s+", re.MULTILINE)
 
 
@@ -45,6 +54,19 @@ class BrainUnavailable(Exception):
 
 def french_date(day: date) -> str:
     return f"{'1er' if day.day == 1 else day.day} {_MONTHS[day.month - 1]} {day.year}"
+
+
+def _fold(text: str) -> str:
+    text = unicodedata.normalize("NFD", text.lower().replace("’", "'"))
+    return "".join(c for c in text if unicodedata.category(c) != "Mn")
+
+
+def needs_search(question: str) -> bool:
+    return bool(_NEEDS_SEARCH.search(_fold(question)))
+
+
+def announces_search(answer: str) -> bool:
+    return bool(_ANNOUNCE.search(_fold(answer)))
 
 
 def clean(text: str) -> str:
@@ -117,11 +139,32 @@ class OllamaBrain:
             raise BrainUnavailable("reponse Ollama inattendue")
         return message
 
+    async def _lookup(self, query: str) -> tuple[str, bool]:
+        """(texte des resultats pour le modele, vrai si la recherche a echoue)."""
+        assert self._search is not None
+        if self._on_search is not None:
+            self._on_search(query)
+        try:
+            return _format(await self._search.search(query)), False
+        except WebSearchError as exc:
+            log.warning("recherche web impossible : %s", exc)
+            return "Recherche indisponible : réponds avec ce que tu sais.", True
+
+    @staticmethod
+    def _with_results(messages: list[dict], query: str, content: str) -> list[dict]:
+        """Resultats donnes comme un appel d'outil deja fait, juste avant la reponse attendue."""
+        call = {"role": "assistant", "content": "",
+                "tool_calls": [{"function": {"name": TOOL_NAME, "arguments": {"requete": query}}}]}
+        return [*messages, call, {"role": "tool", "tool_name": TOOL_NAME, "content": content}]
+
     async def ask(self, question: str, history: list[dict]) -> str:
         messages = [{"role": "system", "content": SYSTEM_PROMPT.format(today=french_date(date.today()))},
                     *history, {"role": "user", "content": question}]
         searches = 0
         unverified = False
+        if self._search is not None and needs_search(question):
+            content, failed = await self._lookup(question)
+            messages, searches, unverified = self._with_results(messages, question, content), 1, failed
         while True:
             tools = self._search is not None and searches < self._max_searches
             message = await self._call(messages, tools)
@@ -133,16 +176,15 @@ class OllamaBrain:
                 args = (call.get("function") or {}).get("arguments") or {}
                 query = str(args.get("requete", "")).strip() or question
                 searches += 1
-                if self._on_search is not None:
-                    self._on_search(query)
-                try:
-                    content = _format(await self._search.search(query))
-                except WebSearchError as exc:
-                    log.warning("recherche web impossible : %s", exc)
-                    unverified = True
-                    content = "Recherche indisponible : réponds avec ce que tu sais."
+                content, failed = await self._lookup(query)
+                unverified = unverified or failed
                 messages.append({"role": "tool", "tool_name": TOOL_NAME, "content": content})
         answer = clean(str(message.get("content", "")))
+        if self._search is not None and searches == 0 and announces_search(answer):
+            # "je vais verifier..." sans appel d'outil : on cherche pour lui, puis il repond sans outil
+            content, unverified = await self._lookup(question)
+            message = await self._call(self._with_results(messages, question, content), tools=False)
+            answer = clean(str(message.get("content", "")))
         if not answer:
             raise BrainUnavailable("reponse vide")
         if unverified:
