@@ -30,12 +30,27 @@ def _rx(pattern: str) -> re.Pattern[str]:
     return re.compile(pattern.replace(" ", r"\s+").replace("~", r"[-\s]+"))
 
 
+# "prends la voix de Tom", "mets la voix Siwis", "voix Gilles" : avant "mets <query>" (Spotify).
+_VOICE = _rx(r"^(?:(?:prends|prend|mets|met|choisis|utilise|passe a|passe sur) )?(?:la )?voix (?:de |d')?([a-z][a-z ]*)$")
+# Debut de commande du catalogue : un texte non reconnu qui commence ainsi est une commande mal entendue,
+# pas une question pour le modele de langage.
+_COMMAND_VERB = _rx(r"^(?:je )?(?:mets|met|joue|lance|ouvre|envoie|ecris|mute|coupe le|coupe la|coupe mon|monte|"
+                    r"baisse|augmente|diminue|ajoute|rajoute|like|deplace|importe|arrete|demande a|retiens)(?:\s|$)")
+
+
+def looks_like_command(text: str) -> bool:
+    return bool(_COMMAND_VERB.match(_fold(_clean(text))))
+
+
 _DE = r"(?:(?:de|que)\s+|d'|qu')?"
 # Whisper entend souvent "Cloud" ou "Claud" pour "Claude".
 _CLAUDE = r"(?:claude|claud|clode|clod|cloud|clowd)"
 
 # Ordre significatif : les regles specifiques passent avant "mets <query>".
 _SIMPLE_RULES = [
+    ("voice.next", _rx(r"^(?:change(?:r|s)? (?:de|ta|la) voix|(?:une )?autre voix|voix suivante)$")),
+    ("mode.silent", _rx(r"^(?:tais~toi|taisez~vous|chut|silence|mode silencieux|(?:passe|mets~toi) en (?:mode )?silencieux)$")),
+    ("mode.speak", _rx(r"^(?:reparle|tu peux (?:re)?parler|mode parole|parle~moi|(?:quitte|sors du) (?:le )?mode silencieux)$")),
     ("discord.deafen_self", _rx(r"^(?:mets~moi en sourdine|mets~moi sourd)$")),
     ("discord.mute_self", _rx(r"^(?:(?:coupe|mute|desactive) (?:mon|le) micro|(?:coupe|mute)~moi)$")),
     ("spotify.pause", _rx(r"^(?:pause|mets (?:la musique )?en pause|arrete la musique)$")),
@@ -150,6 +165,9 @@ def parse(text: str, settings: Settings) -> Intent | None:
     for action, rx in _SIMPLE_RULES:
         if rx.match(t):
             return Intent(action, {})
+
+    if m := _VOICE.match(t):
+        return Intent("voice.set", {"name": " ".join(m.group(1).split())})
 
     if m := _VOLUME.match(t):
         return Intent("spotify.volume", {"level": m.group(1)})

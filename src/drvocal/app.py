@@ -20,14 +20,23 @@ from drvocal.actions_notes import save_note
 from drvocal.audio.mic import FRAME_MS, SAMPLE_RATE
 from drvocal.audio.vad import capture_utterance
 from drvocal.audio.wake import WakeEngine
+from drvocal.brain import BrainUnavailable, Conversation
 from drvocal.claude_voice import ClaudeVoice
-from drvocal.intent import Intent
+from drvocal.intent import Intent, looks_like_command
+from drvocal.voices import spoken_name
 
 log = logging.getLogger(__name__)
 
 _TRAILING_FRAMES = 2  # trames gardees apres le relachement de la touche
 _KEPT_CAPTURES = 20  # diagnostic : nombre de WAV gardes dans captures_dir
 _WAKE_TAIL_S = 0.16  # la fin de « vocal » arrive apres le declenchement (mesure du 2026-12-04)
+
+
+WAIT_CUE_S = 2.0
+WAIT_CUE = "Je cherche."
+NOT_UNDERSTOOD = "Je n'ai pas compris la commande."
+UNAVAILABLE = "Je ne peux pas répondre pour l'instant."
+FOLLOW_UP_MIN_WORDS = 2
 
 
 @dataclass(frozen=True)
@@ -236,6 +245,13 @@ class Assistant:
         event_log: Callable[..., None] | None = None,
         wake_phrases: Sequence[str] = (),
         verify_wake: Callable[[np.ndarray], str] | None = None,
+        talk: bool = False,
+        brain: Any = None,
+        prefs: Any = None,
+        voices: dict[str, Path] | None = None,
+        capture_follow_up: Callable[[], Awaitable[str | None]] | None = None,
+        conversation: Conversation | None = None,
+        wait_cue_s: float = WAIT_CUE_S,
     ) -> None:
         self._ears = ears
         self._detector = detector
@@ -243,7 +259,15 @@ class Assistant:
         self._parse = parse
         self._catalogue = catalogue
         self._player = player
-        self._speaker = speaker  # jamais utilise pour repondre : pas de voix par defaut
+        self._speaker = speaker
+        self._talk = talk  # faux : comportement d'origine, aucune phrase parlee
+        self._brain = brain  # questions libres ; None : son d'echec comme avant
+        self._prefs = prefs
+        self._silent = bool(prefs.silent) if prefs is not None else False
+        self._voices = dict(voices or {})
+        self._capture_follow_up = capture_follow_up  # fenetre de suite sans mot de reveil (mode voix)
+        self._conversation = conversation or Conversation()
+        self._wait_cue_s = wait_cue_s
         self._notify = notify
         self._command_log = command_log
         self._event_log = event_log
@@ -271,6 +295,11 @@ class Assistant:
             log.exception("detecteur de reveil en erreur")
             return
         if not woke:
+            return
+        if getattr(self._speaker, "speaking", False):
+            # Dr Vocal parle : le mot de reveil peut venir de sa propre voix, on l'ignore ; la touche coupe la voix.
+            if not self._wake_phrases:
+                self._speaker.stop()
             return
         if self._waking:
             if listening and self._wake_phrases:
@@ -347,19 +376,132 @@ class Assistant:
             if text is None:
                 await self._journal_event("no_speech")
                 return  # faux reveil : retour en veille, sans son
-            # copie tout de suite : une action Discord reecoute plus tard et ecraserait ces attributs
-            audio, stt_ms = self._ears.last_audio, self._ears.last_stt_ms
-            intent = self._parse(text)
-            if intent is None:
-                log.info("commande non comprise")
-                await self._journal(text, None, None, audio, stt_ms, None)
-                self._player.play("failure")
-                return
-            self._spawn(self._run_action(intent, text, audio, stt_ms))
+            await self._handle(text)
         except Exception:
             log.exception("echec pendant le traitement d'un reveil")
         finally:
             self._waking = False
+
+    @property
+    def silent(self) -> bool:
+        return self._silent
+
+    def set_silent(self, value: bool) -> None:
+        self._silent = bool(value)
+        if self._prefs is not None:
+            self._prefs.silent = self._silent
+
+    def current_voice(self) -> str | None:
+        current = getattr(self._speaker, "voice_path", None)
+        return next((key for key, path in self._voices.items() if path == current), None)
+
+    def set_voice(self, key: str) -> bool:
+        path = self._voices.get(key)
+        if path is None:
+            return False
+        self._speaker.set_voice(path)
+        if self._prefs is not None:
+            self._prefs.voice = key
+        return True
+
+    async def _speak(self, text: str | None) -> bool:
+        """Vrai si la phrase a ete dite ; faux sans voix (mode d'origine, silencieux, phrase vide)."""
+        if not text or not self._talk or self._silent:
+            return False
+        await self._speaker.say(text)
+        return True
+
+    async def _handle(self, text: str) -> None:
+        """Regles d'abord ; sinon question libre, puis fenetre de suite tant que la conversation continue."""
+        follow_up = False
+        while True:
+            # copie tout de suite : une action Discord reecoute plus tard et ecraserait ces attributs
+            audio, stt_ms = self._ears.last_audio, self._ears.last_stt_ms
+            intent = self._parse(text)
+            if intent is not None:
+                if intent.action.startswith(("voice.", "mode.")):
+                    await self._run_setting(intent, text, audio, stt_ms)
+                else:
+                    self._spawn(self._run_action(intent, text, audio, stt_ms))
+                return
+            if not await self._answer(text, audio, stt_ms, follow_up) or self._capture_follow_up is None:
+                return
+            follow = await self._capture_follow_up()
+            if follow is not None and self._wake_phrases:
+                # "Docteur Vocal, mets Daft Punk" dans la fenetre : la phrase de reveil n'est pas la commande
+                rest = after_wake_phrase(follow, self._wake_phrases)
+                if rest == "":
+                    self._player.play("wake")
+                    rest = await self._capture()
+                    if rest is None:
+                        return  # reveil seul, rien ensuite : retour en veille, sans son
+                follow = follow if rest is None else rest
+            # un mot isole (bruit, "euh") ne relance pas le modele ; une commande courte ("pause") passe
+            if follow is None or (len(follow.split()) < FOLLOW_UP_MIN_WORDS and self._parse(follow) is None):
+                log.info("fin de la conversation")
+                return
+            text, follow_up = follow, True
+
+    async def _answer(self, text: str, audio: np.ndarray | None, stt_ms: int | None, follow_up: bool = False) -> bool:
+        """Repond a une phrase non reconnue ; vrai si une reponse a ete dite."""
+        if follow_up and looks_like_command(text):
+            log.info("fenetre de suite : commande non comprise, ignoree")  # bruit ou conversation : sans son
+            return False
+        if self._brain is None or not self._talk or self._silent or looks_like_command(text):
+            log.info("commande non comprise")
+            await self._journal(text, None, None, audio, stt_ms, None)
+            self._player.play("failure")
+            if self._brain is not None and looks_like_command(text):
+                await self._speak(NOT_UNDERSTOOD)
+            return False
+        start = time.perf_counter()
+        task = asyncio.ensure_future(self._brain.ask(text, self._conversation.history()))
+        done, _ = await asyncio.wait({task}, timeout=self._wait_cue_s)
+        if not done:
+            await self._speak(WAIT_CUE)
+        try:
+            answer = await task
+        except Exception as exc:
+            if isinstance(exc, BrainUnavailable):
+                log.warning("modele de langage indisponible : %s", exc)
+            else:
+                log.exception("question libre en erreur")
+            await self._journal(text, None, False, audio, stt_ms, round((time.perf_counter() - start) * 1000))
+            self._player.play("failure")
+            await self._speak(UNAVAILABLE)
+            return False
+        self._conversation.add(text, answer)
+        await self._journal(text, None, True, audio, stt_ms, round((time.perf_counter() - start) * 1000), answer)
+        return await self._speak(answer)
+
+    async def _run_setting(self, intent: Intent, text: str, audio: np.ndarray | None, stt_ms: int | None) -> None:
+        """Voix et mode silencieux : regles propres a l'assistant, hors du catalogue d'actions."""
+        ok, reply = True, None
+        if intent.action == "mode.silent":
+            self.set_silent(True)
+        elif intent.action == "mode.speak":
+            self.set_silent(False)
+            reply = "Je reparle."
+        else:
+            keys = sorted(self._voices)
+            if intent.action == "voice.next" and keys:
+                current = getattr(self._speaker, "voice_path", None)
+                index = next((i for i, k in enumerate(keys) if self._voices[k] == current), -1)
+                key: str | None = keys[(index + 1) % len(keys)]
+            else:
+                key = intent.args.get("name")
+            if key and self.set_voice(key):
+                reply = f"Voici la voix de {spoken_name(self._voices[key])}."
+            else:
+                ok = False
+                names = ", ".join(spoken_name(self._voices[k]) for k in keys)
+                reply = f"Je ne connais pas cette voix. Voix disponibles : {names}." if names else "Aucune voix installée."
+        await self._journal(text, intent, ok, audio, stt_ms, 0, reply)
+        if not ok:
+            self._player.play("failure")
+            await self._speak(reply)
+        elif not await self._speak(reply):
+            self._player.play("success")
 
     async def _journal(self, text: str, intent: Intent | None, ok: bool | None, audio: np.ndarray | None,
                        stt_ms: int | None, action_ms: int | None, reply: str | None = None) -> None:
@@ -389,7 +531,11 @@ class Assistant:
             outcome = Outcome(False)
         action_ms = round((time.perf_counter() - start) * 1000)
         await self._journal(text, intent, outcome.ok, audio, stt_ms, action_ms, outcome.speak)
-        self._player.play("success" if outcome.ok else "failure")
+        if not outcome.ok:
+            self._player.play("failure")
+            await self._speak(outcome.speak)
+        elif not await self._speak(outcome.speak):
+            self._player.play("success")  # la phrase parlee remplace le son de succes
         if outcome.speak:
             log.info("%s : %s", intent.action, outcome.speak)
             if self._notify is not None:

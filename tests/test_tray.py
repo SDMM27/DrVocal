@@ -66,3 +66,26 @@ def test_start_failure_is_not_fatal():
     t = Tray(lambda: None, icon_factory=broken)
     assert t.start() is False
     t.stop()
+
+
+def test_extra_entries_come_first():
+    from drvocal.tray import Check, Submenu
+    silent = Check("Mode silencieux", lambda: None, lambda: True)
+    voices = Submenu("Voix", [Check("Tom", lambda: None, lambda: False)])
+    t, _ = make_tray(extra=[voices, silent])
+    spec = t.menu_spec()
+    assert spec[:3] == [voices, silent, None]
+    assert spec[3][0] == tray.LABEL_JOURNAL
+
+
+def test_pystray_menu_builds_checks_and_submenus():
+    from drvocal.tray import Check, Submenu, _pystray_menu
+    chosen = []
+    menu = _pystray_menu([Submenu("Voix", [Check("Tom", lambda: chosen.append("tom"), lambda: True)]),
+                          Check("Mode silencieux", lambda: None, lambda: 1 / 0), None])
+    voix, silent = menu.items[0], menu.items[1]
+    tom = voix.submenu.items[0]
+    assert tom.checked is True
+    tom(None)
+    assert chosen == ["tom"]
+    assert silent.checked is False  # erreur de lecture : decoche, sans exception

@@ -436,9 +436,20 @@ def _library_match(entries: list[tuple[str, str]], query: str, threshold: float 
     return best_uri
 
 
-def _play_uri(start: Callable[..., Outcome], uri: str) -> Outcome:
+def _play_uri(start: Callable[..., Outcome], uri: str, label: str | None = None) -> Outcome:
     """Un titre se lit par `uris`, le reste (artiste, playlist, album) par `context_uri`."""
-    return start(uris=[uri]) if uri.startswith("spotify:track:") else start(context_uri=uri)
+    if uri.startswith("spotify:track:"):
+        return start(label, uris=[uri])
+    return start(label, context_uri=uri)
+
+
+def _entry_name(entries: list[tuple[str, str]], uri: str) -> str | None:
+    return next((name for name, u in entries if u == uri), None)
+
+
+def _track_label(track: dict) -> str:
+    artists = [a.get("name") for a in track.get("artists") or [] if a and a.get("name")]
+    return f"{track.get('name', '')} de {artists[0]}" if artists else str(track.get("name", ""))
 
 
 def _close_name(items: list[dict | None], query: str) -> dict | None:
@@ -457,7 +468,7 @@ def _play_playlist(client: spotipy.Spotify, query: str, start: Callable[..., Out
     """ "ma playlist X" : bibliotheque et alias seulement ; "la playlist X" : puis le catalogue, si le nom est proche."""
     own = [(n, u) for n, u in (library.entries() if library else []) if u.startswith("spotify:playlist:")]
     if uri := _library_match(own, query, strong=library.strong if library else None):
-        return start(context_uri=uri)
+        return start(_entry_name(own, uri), context_uri=uri)
     if mine:  # jamais la playlist d'un inconnu pour "ma playlist"
         return Outcome(False, "Je ne trouve pas cette playlist dans ta bibliothèque. "
                               "Lance-la puis dis : retiens cette playlist sous le nom …")
@@ -466,13 +477,15 @@ def _play_playlist(client: spotipy.Spotify, query: str, start: Callable[..., Out
     hit = _name_matches(found, query) or _close_name(found, query)
     if hit is None:
         return Outcome(False, "Je n'ai pas trouvé cette playlist.")
-    return start(context_uri=hit["uri"])
+    return start(hit.get("name"), context_uri=hit["uri"])
 
 
 def _play_query(client: spotipy.Spotify, query: str, launch: Callable[[], None] | None,
                 library: Library | None = None, kind: str | None = None, mine: bool = False) -> Outcome:
-    def start(**play_kwargs) -> Outcome:
-        return Outcome(True) if _start(client, launch, **play_kwargs) else Outcome(False, NOT_STARTED)
+    def start(label: str | None = None, **play_kwargs) -> Outcome:
+        if not _start(client, launch, **play_kwargs):
+            return Outcome(False, NOT_STARTED)
+        return Outcome(True, f"Voici {label}." if label else None)
 
     if kind == "playlist":
         return _play_playlist(client, query, start, library, mine)
@@ -482,20 +495,20 @@ def _play_query(client: spotipy.Spotify, query: str, launch: Callable[[], None] 
     entries = library.entries() if library else []
     strong = library.strong if library else None
     if uri := _library_match(entries, query, LIBRARY_EXACT, strong):
-        return _play_uri(start, uri)
+        return _play_uri(start, uri, _entry_name(entries, uri))
     res = client.search(q=query, type="track,artist,album,playlist", limit=SEARCH_LIMIT)
     items = {k: (res.get(k) or {}).get("items") or [] for k in ("tracks", "artists", "albums", "playlists")}
     for kind in ("artists", "albums", "playlists"):
         if hit := _name_matches(items[kind], query):
-            return start(context_uri=hit["uri"])
+            return start(hit.get("name"), context_uri=hit["uri"])
     if uri := _library_match(entries, query, strong=strong):
-        return _play_uri(start, uri)
+        return _play_uri(start, uri, _entry_name(entries, uri))
     if hit := _close_artist(items["artists"], query):
-        return start(context_uri=hit["uri"])
+        return start(hit.get("name"), context_uri=hit["uri"])
     track = next((t for t in items["tracks"] if t), None)
     if track is None:
         return Outcome(False, "Je n'ai rien trouvé sur Spotify.")
-    return start(uris=[track["uri"]])
+    return start(_track_label(track), uris=[track["uri"]])
 
 
 @dataclass(frozen=True)
@@ -542,10 +555,10 @@ def register_spotify(catalogue: Catalogue, client: spotipy.Spotify,
                 return Outcome(False, "Spotify ne répond pas.")
         catalogue.register(name, handler)
 
-    def simple(call: Callable[..., object]) -> Callable[[Intent], Outcome]:
+    def simple(call: Callable[..., object], speak: str | None = None) -> Callable[[Intent], Outcome]:
         def run(_: Intent) -> Outcome:
             _with_device_fallback(client, call)
-            return Outcome(True)
+            return Outcome(True, speak)
         return run
 
     def play(intent: Intent) -> Outcome:
@@ -635,26 +648,27 @@ def register_spotify(catalogue: Catalogue, client: spotipy.Spotify,
             current = device.get("volume_percent")
             if not isinstance(current, int):
                 return Outcome(False, "Je ne connais pas le volume actuel.")
-            target = current + VOLUME_STEP if step == "up" else current - VOLUME_STEP
-            _with_device_fallback(client, client.volume, max(0, min(target, 100)))
-            return Outcome(True)
+            target = max(0, min(current + VOLUME_STEP if step == "up" else current - VOLUME_STEP, 100))
+            _with_device_fallback(client, client.volume, target)
+            return Outcome(True, f"Volume à {target}.")
         level = intent.args.get("level", "")
         if not level.isdecimal():
             return Outcome(False, "Je n'ai pas compris le volume.")
-        _with_device_fallback(client, client.volume, min(int(level), 100))
-        return Outcome(True)
+        target = min(int(level), 100)
+        _with_device_fallback(client, client.volume, target)
+        return Outcome(True, f"Volume à {target}.")
 
     action("spotify.play", play)
-    action("spotify.pause", simple(client.pause_playback))
+    action("spotify.pause", simple(client.pause_playback, "Pause."))
     def resume(_: Intent) -> Outcome:
         if _start(client, launch):
-            return Outcome(True)
+            return Outcome(True, "Je reprends.")
         return Outcome(False, NOT_STARTED)
 
     action("spotify.resume", resume)
 
     def dj(_: Intent) -> Outcome:
-        return Outcome(True) if _start(client, launch, context_uri=DJ_URI) else Outcome(False, NOT_STARTED)
+        return Outcome(True, "Voici le DJ.") if _start(client, launch, context_uri=DJ_URI) else Outcome(False, NOT_STARTED)
 
     action("spotify.dj", dj)
     if aliases is not None:

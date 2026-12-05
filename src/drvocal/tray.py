@@ -1,9 +1,10 @@
-"""Icone de la zone de notification : ouvrir le journal, ouvrir le dossier des journaux, quitter."""
+"""Icone de la zone de notification : voix, mode silencieux, journal, dossier des journaux, quitter."""
 from __future__ import annotations
 
 import logging
 import os
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
 from PIL import Image, ImageDraw
@@ -16,8 +17,22 @@ LABEL_LOGS = "Ouvrir le dossier des journaux"
 LABEL_QUIT = "Quitter Dr Vocal"
 SIZE = 64
 
-# Entree de menu : (libelle, action), ou None pour un separateur.
-MenuSpec = list[tuple[str, Callable[[], None]] | None]
+@dataclass(frozen=True)
+class Check:
+    """Entree cochable : `checked` est relu a chaque ouverture du menu."""
+    label: str
+    action: Callable[[], None]
+    checked: Callable[[], bool]
+
+
+@dataclass(frozen=True)
+class Submenu:
+    label: str
+    entries: list[Any]  # MenuSpec
+
+
+# Entree de menu : (libelle, action), Check, Submenu, ou None pour un separateur.
+MenuSpec = list[tuple[str, Callable[[], None]] | Check | Submenu | None]
 
 
 def make_icon_image() -> Image.Image:
@@ -48,8 +63,31 @@ def _default_open_journal() -> None:
 def _pystray_icon(name: str, image: Image.Image, title: str, spec: MenuSpec) -> Any:
     import pystray
 
-    items = [pystray.Menu.SEPARATOR if entry is None else pystray.MenuItem(entry[0], _wrap(entry[1])) for entry in spec]
-    return pystray.Icon(name, image, title, pystray.Menu(*items))
+    return pystray.Icon(name, image, title, _pystray_menu(spec))
+
+
+def _pystray_menu(spec: MenuSpec) -> Any:
+    import pystray
+
+    def item(entry):
+        if entry is None:
+            return pystray.Menu.SEPARATOR
+        if isinstance(entry, Submenu):
+            return pystray.MenuItem(entry.label, _pystray_menu(entry.entries))
+        if isinstance(entry, Check):
+            checked = entry.checked
+            return pystray.MenuItem(entry.label, _wrap(entry.action), checked=lambda _item: _safe(checked))
+        return pystray.MenuItem(entry[0], _wrap(entry[1]))
+
+    return pystray.Menu(*[item(e) for e in spec])
+
+
+def _safe(checked: Callable[[], bool]) -> bool:
+    try:
+        return bool(checked())
+    except Exception:
+        log.exception("etat du menu illisible")
+        return False
 
 
 def _wrap(action: Callable[[], None]) -> Callable[[Any, Any], None]:
@@ -67,15 +105,18 @@ class Tray:
 
     def __init__(self, on_quit: Callable[[], None], open_journal: Callable[[], None] | None = None,
                  open_logs: Callable[[], None] | None = None,
-                 icon_factory: Callable[[str, Image.Image, str, MenuSpec], Any] = _pystray_icon) -> None:
+                 icon_factory: Callable[[str, Image.Image, str, MenuSpec], Any] = _pystray_icon,
+                 extra: MenuSpec | None = None) -> None:
         self._on_quit = on_quit
         self._open_journal = open_journal or _default_open_journal
         self._open_logs = open_logs or _open_logs
         self._icon_factory = icon_factory
+        self._extra = list(extra or [])  # entrees de l'assistant (voix, mode silencieux), avant le journal
         self._icon: Any = None
 
     def menu_spec(self) -> MenuSpec:
-        return [(LABEL_JOURNAL, self._open_journal), (LABEL_LOGS, self._open_logs), None, (LABEL_QUIT, self.quit)]
+        head: MenuSpec = [*self._extra, None] if self._extra else []
+        return [*head, (LABEL_JOURNAL, self._open_journal), (LABEL_LOGS, self._open_logs), None, (LABEL_QUIT, self.quit)]
 
     def quit(self) -> None:
         self._on_quit()
