@@ -103,3 +103,73 @@ async def test_volume_on_float_samples_is_clipped(tmp_path):
                       volume=0.5)
     await speaker.say("bonjour")
     assert played[0].dtype == np.float32 and np.allclose(played[0], [0.25, -0.4])
+
+
+async def test_online_voice_is_used_for_string_voices(tmp_path):
+    played, asked = [], []
+
+    def online(voice, text):
+        asked.append((voice, text))
+        return np.zeros(10, dtype=np.float32), 24000
+
+    speaker = Speaker("fr-FR-DeniseNeural", synth=lambda t: (AUDIO, 1), play=lambda a, r: played.append(r),
+                      online=online, fallback=tmp_path / "v.onnx")
+    await speaker.say("bonjour")
+    assert asked == [("fr-FR-DeniseNeural", "bonjour")] and played == [24000]
+
+
+async def test_online_failure_falls_back_to_piper(tmp_path, caplog):
+    played = []
+
+    def offline(voice, text):
+        raise OSError("pas de reseau")
+
+    speaker = Speaker("fr-FR-DeniseNeural", synth=lambda t: (AUDIO, 22050), play=lambda a, r: played.append(r),
+                      online=offline, fallback=tmp_path / "v.onnx")
+    await speaker.say("bonjour")
+    assert played == [22050]
+    assert "repli sur Piper" in caplog.text
+
+
+async def test_online_voice_never_checks_a_file(tmp_path):
+    played = []
+    speaker = Speaker("fr-FR-DeniseNeural", play=lambda a, r: played.append(r),
+                      online=lambda v, t: (np.zeros(10, dtype=np.float32), 24000))
+    await speaker.say("bonjour")
+    assert played == [24000]
+
+
+def _mp3() -> bytes:
+    import io
+
+    import av
+
+    out = io.BytesIO()
+    with av.open(out, mode="w", format="mp3") as box:
+        stream = box.add_stream("mp3", rate=24000)
+        frame = av.AudioFrame.from_ndarray(np.zeros((1, 2400), dtype=np.float32), format="fltp", layout="mono")
+        frame.sample_rate = 24000
+        for packet in stream.encode(frame):
+            box.mux(packet)
+        for packet in stream.encode(None):
+            box.mux(packet)
+    return out.getvalue()
+
+
+def test_edge_synth_caches_short_phrases(tmp_path):
+    from drvocal.audio.tts import edge_synth
+
+    mp3, calls = _mp3(), []
+
+    def fetch(voice, text):
+        calls.append(text)
+        return mp3
+
+    synth = edge_synth(tmp_path, fetch=fetch)
+    audio, rate = synth("fr-FR-DeniseNeural", "Je lance la musique.")
+    again, _ = synth("fr-FR-DeniseNeural", "Je lance la musique.")
+    synth("fr-FR-DeniseNeural", "x" * 200)
+    synth("fr-FR-DeniseNeural", "x" * 200)
+    assert rate == 24000 and audio.dtype == np.float32 and len(again) == len(audio)
+    assert calls == ["Je lance la musique.", "x" * 200, "x" * 200]
+    assert len(list(tmp_path.glob("*.mp3"))) == 1

@@ -22,6 +22,7 @@ from drvocal.storage import (
     migrate_legacy,
     resolve_data_path,
 )
+from drvocal.voices import Voice
 
 log = logging.getLogger("drvocal")
 QUIET_LOGGERS = ("spotipy", "urllib3", "httpcore", "httpcore2", "httpx", "httpx2", "discord", "asyncio")
@@ -115,14 +116,14 @@ async def _warm_up(settings: Settings) -> None:
 
 
 def voice_controls(settings: Settings):
-    """Preferences gardees et voix Piper installees (dossier de tts_voice)."""
+    """Preferences gardees, voix Piper installees (dossier de tts_voice) et voix en ligne si tts_online."""
     from drvocal.prefs import Prefs
     from drvocal.voices import list_voices
 
-    return Prefs(config_dir() / "prefs.json"), list_voices(_rooted(settings.tts_voice).parent)
+    return Prefs(config_dir() / "prefs.json"), list_voices(_rooted(settings.tts_voice).parent, settings.tts_online)
 
 
-def assistant_menu(slot: list, voices: dict[str, Path], call) -> list:
+def assistant_menu(slot: list, voices: dict[str, Voice], call) -> list:
     """Entrees de l'icone : voix et mode silencieux, appliquees dans la boucle asyncio (`call`)."""
     from drvocal.tray import Check, Submenu
     from drvocal.voices import spoken_name
@@ -146,7 +147,7 @@ def assistant_menu(slot: list, voices: dict[str, Path], call) -> list:
     return entries
 
 
-async def amain(settings: Settings, screen, prefs=None, voices: dict[str, Path] | None = None,
+async def amain(settings: Settings, screen, prefs=None, voices: dict[str, Voice] | None = None,
                 slot: list | None = None) -> None:
     from drvocal.actions import Catalogue
     from drvocal.app import (
@@ -160,7 +161,7 @@ async def amain(settings: Settings, screen, prefs=None, voices: dict[str, Path] 
     from drvocal.audio.push_to_talk import KeyTrigger
     from drvocal.audio.sounds import SoundPlayer
     from drvocal.audio.stt import Transcriber
-    from drvocal.audio.tts import Speaker
+    from drvocal.audio.tts import Speaker, edge_synth
     from drvocal.audio.vad import SileroVAD
     from drvocal.events import SessionEvent
     from drvocal.intent import parse
@@ -172,8 +173,11 @@ async def amain(settings: Settings, screen, prefs=None, voices: dict[str, Path] 
     from drvocal.voices import resolve_voice
 
     voices = voices or {}
-    speaker = Speaker(resolve_voice(prefs.voice if prefs is not None else None, voices, _rooted(settings.tts_voice)),
-                      volume=settings.tts_volume)
+    piper_voice = _rooted(settings.tts_voice)
+    default_voice = voices.get(settings.tts_online_voice, piper_voice) if settings.tts_online else piper_voice
+    speaker = Speaker(resolve_voice(prefs.voice if prefs is not None else None, voices, default_voice),
+                      volume=settings.tts_volume, fallback=piper_voice,
+                      online=edge_synth(data_dir() / "cache" / "voix"))
     vad = SileroVAD()
 
     def fresh_vad():

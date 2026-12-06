@@ -5,6 +5,7 @@ from pathlib import Path
 
 from drvocal.secrets_store import SecretStore
 from drvocal.storage import documents_dir
+from drvocal.voices import ONLINE_VOICES, fold
 
 DEFAULT_WAKE_PHRASES = ["salut doc vocal"]
 SCHEMA_VERSION = 1
@@ -53,6 +54,8 @@ class Settings:
     ollama_api_key: str = field(default="", repr=False)  # coffre chiffre (tools/set_ollama_key.py), jamais dans config.toml
     follow_up_s: float = 6.0  # ecoute sans mot de reveil apres une reponse
     tts_volume: float = 1.0  # volume de la voix, de 0.0 (muet) a 1.0
+    tts_online: bool = True  # voix neuronales Microsoft (edge-tts), repli sur tts_voice sans reseau
+    tts_online_voice: str = "vivienne"  # cle de voices.ONLINE_VOICES (nom sans accent, minuscule)
 
 
 def _as_bool(value: object) -> bool:
@@ -121,6 +124,10 @@ def load_settings(config_path: Path, store: SecretStore | None = None, *, missin
         volume = float(data.get("tts_volume", 1.0))
         if not 0.0 <= volume <= 1.0:
             raise ValueError(f"tts_volume doit etre entre 0.0 et 1.0, recu {volume!r}")
+        online_voice = fold(str(data.get("tts_online_voice", "vivienne")))
+        if online_voice not in {fold(name) for name in ONLINE_VOICES}:
+            raise ValueError(f"tts_online_voice inconnue : {online_voice!r} "
+                             f"(voix : {', '.join(ONLINE_VOICES)})")
         key = str(data.get("push_to_talk_key", "mouse5")).strip().lower()
         if resolve_key(key) is None:
             raise ValueError(f"push_to_talk_key inconnue : {key!r}")
@@ -163,6 +170,8 @@ def load_settings(config_path: Path, store: SecretStore | None = None, *, missin
             ollama_api_key=secret("ollama_api_key"),
             follow_up_s=float(data.get("follow_up_s", 6.0)),
             tts_volume=volume,
+            tts_online=_as_bool(data.get("tts_online", True)),
+            tts_online_voice=online_voice,
         )
     except (TypeError, ValueError, AttributeError) as e:
         raise ConfigError(f"Valeur invalide dans {config_path} : {e}") from e

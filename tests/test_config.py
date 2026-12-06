@@ -207,3 +207,15 @@ def test_example_config_loads(tmp_path):
     from pathlib import Path
     example = Path(__file__).parent.parent / "config.example.toml"
     assert load_settings(example, FakeStore()).brain_enabled is True
+
+
+def test_tts_online_defaults_and_voice(tmp_path):
+    s = load_settings(empty_config(tmp_path))
+    assert s.tts_online is True and s.tts_online_voice == "vivienne"
+    assert load_settings(write_config(tmp_path, 'tts_online_voice = "Rémy"')).tts_online_voice == "remy"
+    assert load_settings(write_config(tmp_path, "tts_online = false")).tts_online is False
+
+
+def test_tts_online_unknown_voice_raises(tmp_path):
+    with pytest.raises(ConfigError, match="tts_online_voice"):
+        load_settings(write_config(tmp_path, 'tts_online_voice = "bob"'))

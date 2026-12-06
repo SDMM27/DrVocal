@@ -23,7 +23,7 @@ from drvocal.audio.wake import WakeEngine
 from drvocal.brain import BrainUnavailable, Conversation
 from drvocal.claude_voice import ClaudeVoice
 from drvocal.intent import Intent, looks_like_command
-from drvocal.voices import spoken_name
+from drvocal.voices import Voice, spoken_name
 
 log = logging.getLogger(__name__)
 
@@ -248,7 +248,7 @@ class Assistant:
         talk: bool = False,
         brain: Any = None,
         prefs: Any = None,
-        voices: dict[str, Path] | None = None,
+        voices: dict[str, Voice] | None = None,
         capture_follow_up: Callable[[], Awaitable[str | None]] | None = None,
         conversation: Conversation | None = None,
         wait_cue_s: float = WAIT_CUE_S,
