@@ -76,6 +76,46 @@ def test_misheard_play_rejects_ordinary_speech(text, settings):
     assert parse(text, settings) is None
 
 
+@pytest.mark.parametrize("text,query", [
+    ("MAIS GET LOCKY DE DAFT PUNK", "GET LOCKY DE DAFT PUNK"),
+    ("Mais Get le kid de Daftpunk", "Get le kid de Daftpunk"),
+    ("mais get lucky de daft punk sur spotify", "get lucky de daft punk"),
+    ("mais one more time sur Spotify", "one more time"),
+])
+def test_long_misheard_mets_is_play(text, query, settings):
+    assert parse(text, settings) == Intent("spotify.play", {"query": query})
+
+
+@pytest.mark.parametrize("text", [
+    "mais c'est un peu complique", "mais non", "mais c'est pas du tout ce que je voulais de toi",
+    "mais je ne sais pas de quoi tu parles vraiment", "mais non je ne veux pas sur spotify",
+    "mais pourquoi tu fais ca de cette facon la", "mais ce n'est pas la bonne chose pour moi"])
+def test_mais_conversation_is_not_play(text, settings):
+    assert parse(text, settings) is None
+
+
+@pytest.mark.parametrize("text,query", [
+    ("peux-tu mettre Daft Punk", "Daft Punk"),
+    ("Tu peux mettre Daft Punk ?", "Daft Punk"),
+    ("est-ce que tu peux mettre Get Lucky", "Get Lucky"),
+    ("tu peux me mettre du Daft Punk", "Daft Punk"),
+    ("peux-tu jouer Get Lucky sur Spotify", "Get Lucky"),
+    ("peux tu lancer Daft Punk s'il te plait", "Daft Punk"),
+    ("tu peux mettre Daft Punk sur Spotify s'il te plaît", "Daft Punk"),
+    ("mets-moi Daft Punk", "Daft Punk"),
+    ("mets moi du Daft Punk", "Daft Punk"),
+    ("joue-moi Get Lucky", "Get Lucky"),
+    ("mets Daft Punk s'il te plait", "Daft Punk"),
+])
+def test_polite_play(text, query, settings):
+    assert parse(text, settings) == Intent("spotify.play", {"query": query})
+
+
+def test_polite_non_play_stays_untouched(settings):
+    assert parse("tu peux parler", settings) == Intent("mode.speak", {})
+    assert parse("peux-tu parler plus fort", settings) is None
+
+
 def test_unknown_project_gives_none(settings):
     assert parse("demande à claude sur inconnu de corriger le test", settings) is None
 
