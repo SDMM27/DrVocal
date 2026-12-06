@@ -63,6 +63,17 @@ def unprotect(data: bytes) -> bytes:
     return _dpapi(False, data)
 
 
+def sanitize_key(raw: str) -> str:
+    """Cle collee proprement : ni espace ni caractere invisible (Ctrl+V en laisse), ni '*' en bordure."""
+    kept = "".join(c for c in raw if "!" <= c <= "~")
+    return kept.strip("*")
+
+
+def describe_key(key: str) -> str:
+    """Longueur et debut de la cle, pour la verifier sans l'afficher en entier."""
+    return f"{len(key)} caracteres, commence par {key[:7]}…"
+
+
 class SecretStore:
     """Un fichier chiffre `<nom>.bin` par secret dans `directory`. Les valeurs ne sont jamais journalisees."""
 

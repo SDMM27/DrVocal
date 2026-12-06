@@ -34,17 +34,25 @@ wake_verify = true
 # Voix Piper pour les lectures (messages Discord, questions de Claude), relatif a la racine du projet.
 tts_voice = "models/piper/fr_FR-siwis-medium.onnx"
 
+# Volume de la voix, de 0.0 (muet) a 1.0 (plein volume).
+tts_volume = 1.0
+
 # Assistant qui parle : confirmations et reponses a voix haute. « tais-toi » / « reparle » a la voix,
 # ou l'icone, changent le mode silencieux sans toucher a ce fichier.
 talk = true
 
-# Questions libres (tout ce qui n'est pas une commande) : modele de langage local via Ollama.
-# brain_model : un modele plus petit si le jeu ralentit pendant une reponse.
+# Questions libres (tout ce qui n'est pas une commande). brain_provider : "claude" (defaut, API Anthropic,
+# aucune charge sur le PC ; cle a enregistrer avec : uv run python tools/set_anthropic_key.py) ou "ollama"
+# (modele local : sur une carte de 8 Go avec un jeu lance, il tourne en partie sur le processeur et le jeu saccade).
 brain_enabled = true
+brain_provider = "claude"
+claude_model = "claude-haiku-5-5"
+# Options Ollama (brain_provider = "ollama") : modele, adresse. brain_model : un modele plus petit si le jeu ralentit.
 brain_model = "qwen3.5:9b"
 brain_url = "http://localhost:11434"
 brain_timeout_s = 30.0
-# Recherche web Ollama, decidee par le modele. Cle a enregistrer avec : uv run python tools/set_ollama_key.py
+# Recherche web. Claude : recherche du serveur Anthropic (payante, 10 $ les 1000 recherches). Ollama : necessite
+# une cle avec credits payants : uv run python tools/set_ollama_key.py
 web_search_enabled = true
 # Secondes d'ecoute sans mot de reveil apres une reponse, pour enchainer (« et en 2018 ? »).
 follow_up_s = 6.0

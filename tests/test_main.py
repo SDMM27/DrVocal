@@ -147,14 +147,54 @@ def _settings(**changes):
 
 def test_brain_without_key_has_no_search():
     from drvocal.__main__ import _make_brain
-    brain = _make_brain(_settings(ollama_api_key=""), on_search=None)
+    brain = _make_brain(_settings(brain_provider="ollama", ollama_api_key=""), on_search=None)
     assert brain is not None and brain._search is None
 
 
 def test_brain_with_key_searches():
     from drvocal.__main__ import _make_brain
-    brain = _make_brain(_settings(ollama_api_key="k"), on_search=None)
+    brain = _make_brain(_settings(brain_provider="ollama", ollama_api_key="k"), on_search=None)
     assert brain is not None and brain._search is not None
+
+
+def test_claude_brain_with_key():
+    from drvocal.__main__ import _make_brain
+    from drvocal.brain_claude import ClaudeBrain
+    brain = _make_brain(_settings(anthropic_api_key="sk-ant-test"), on_search=None)
+    assert isinstance(brain, ClaudeBrain)
+
+
+def test_claude_brain_without_key_is_unavailable(caplog):
+    from drvocal.__main__ import _make_brain
+    with caplog.at_level(logging.INFO):
+        assert _make_brain(_settings(anthropic_api_key=""), on_search=None) is None
+    assert "set_anthropic_key.py" in caplog.text
+
+
+async def test_warm_up_asks_for_the_small_context(monkeypatch):
+    import json
+    import urllib.request
+
+    from drvocal.__main__ import _warm_up
+    bodies = []
+
+    class Resp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self):
+            return b"{}"
+
+    def fake_urlopen(req, timeout):
+        bodies.append(json.loads(req.data))
+        return Resp()
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    await _warm_up(_settings(brain_provider="ollama"))
+    assert bodies[0]["options"] == {"num_ctx": 4096}
 
 
 def test_no_brain_when_silent_by_config():

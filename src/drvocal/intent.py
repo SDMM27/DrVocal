@@ -96,7 +96,11 @@ _MESSAGE = _rx(r"^(?:ecris|envoie) dans (?:le salon )?(.+)$")
 _MOVE = _rx(r"^(?:va|vas|viens|mets~moi|deplace~moi) (?:dans|sur) (?:le )?(?:salon )?(.+)$")
 _MUTE_MEMBER = _rx(r"^(?:mute|coupe le micro de|rends muet) (.+)$")
 _CONTINUE = _rx(rf"^continue avec {_CLAUDE} {_DE}(.+)$")
-_PLAY = _rx(r"^(?:je )?(?:mets|joue|lance|ouvre|j'ouvre) (.+)$")  # "Je joue..." : Whisper ajoute parfois "Je"
+_PLAY = _rx(r"^(?:je )?(?:mets|joue|lance|ouvre|j'ouvre)(?:~moi)? (.+)$")  # "Je joue..." : Whisper ajoute parfois "Je"
+# Forme polie : "peux-tu mettre X", "tu peux me jouer X", "est-ce que tu peux lancer X".
+_POLITE_PLAY = _rx(r"^(?:est~ce que )?(?:tu peux|peux~tu|tu pourrais|pourrais~tu|pouvez~vous|vous pouvez)(?: me| nous)? "
+                   r"(?:mettre|jouer|lancer|ouvrir) (.+)$")
+_PLEASE = re.compile(r"\s+(?:s'il (?:te|vous) plait|stp)$")
 # "ma playlist X" n'importe ou dans une phrase courte : le verbe est souvent mal transcrit
 # ("J'ouvre ma playlist...", "Je vous ma playlist...").
 _MY_PLAYLIST = _rx(r"(?:^|\s)(?P<det>ma|mes|la) playlists? (?P<q>.+)$")
@@ -111,6 +115,16 @@ _DJ_LAST = re.compile(r"(?:^|[\s'])dj$")
 # Seulement pour un ordre court, et apres toutes les autres regles.
 _MISHEARD_MAX_WORDS = 4
 _PLAY_MISHEARD = _rx(r"^(?:mais|mai|may|mes|met|me) (.+)$")
+# "mets X" entendu "mais X" dans une phrase plus longue ("Mais Get Lucky de Daft Punk") : seulement avec
+# "sur Spotify" ou la forme "<titre> de <artiste>", et jamais pour de la conversation ("mais c'est complique").
+_MAIS_MAX_WORDS = 10
+_PLAY_MAIS = _rx(r"^mais (.+)$")
+# Une question ou un groupe nominal ("mais le prix de la baguette ?", "mais qui a gagne...") n'est jamais un titre.
+_MAIS_NOT_TITLE = re.compile(r"^(?:(?:le|la|les|un|une|des|du|au|aux|qui|quel|quelle|quels|quelles|combien|quand|ou|"
+                             r"est|lequel|laquelle|ton|ta|tes|son|sa|ses|mon|ma|mes)(?:\s|$)|l')")
+_MAIS_TITLE_ARTIST = re.compile(r"^\S+(?:\s+\S+)*?\s+de\s+(?:\S+\s+){0,3}\S+$")
+_CONVERSATION = re.compile(r"^(?:(?:non|oui|si|bon|ben|bah|alors|ce|ca|je|tu|il|elle|on|nous|vous|ils|y|quoi|enfin|"
+                           r"pourquoi|comment|que|et|ou|donc|vraiment)(?:\s|$)|(?:c|j|t|qu)')")
 # Forme collee : au moins deux mots, sinon de vrais mots passeraient ("message" -> "sage").
 _PLAY_GLUED = re.compile(r"^(?:mais|mai|may|mes|met|me)([a-z][\w']+\s+\S.*)$")
 _ARTICLE = _rx(r"(?:du|des|de la|de) (?=\S)")  # sans ^ : appele avec une position
@@ -161,6 +175,8 @@ def parse(text: str, settings: Settings) -> Intent | None:
     # Whisper ponctue a l'interieur des phrases ("Lance, ma playlist..."). On ne le voit que dans le
     # texte compare (meme longueur) ; les arguments sont toujours pris dans `orig`.
     t = _INNER_PUNCT.sub(" ", t)
+    if m := _PLEASE.search(t):  # "mets X s'il te plait"
+        t, orig = t[:m.start()], orig[:m.start()]
 
     for action, rx in _SIMPLE_RULES:
         if rx.match(t):
@@ -220,11 +236,19 @@ def parse(text: str, settings: Settings) -> Intent | None:
             args["mine"] = "1"  # "ma playlist" : jamais celle d'un inconnu dans le catalogue
         return Intent("spotify.play", args)
 
-    if m := _PLAY.match(t):
+    if m := _PLAY.match(t) or _POLITE_PLAY.match(t):
         return _play(orig, t, m.start(1))
 
+    if m := _PLAY_MAIS.match(t):
+        rest = m.group(1)
+        long_enough = _MISHEARD_MAX_WORDS < len(t.split()) <= _MAIS_MAX_WORDS
+        question = text.rstrip().endswith("?")
+        if long_enough and not question and not _CONVERSATION.match(rest) and not _MAIS_NOT_TITLE.match(rest) and (
+                _ON_SPOTIFY.search(t, m.start(1)) or _MAIS_TITLE_ARTIST.match(rest)):
+            return _play(orig, t, m.start(1))
+
     if len(t.split()) <= _MISHEARD_MAX_WORDS:
-        if m := _PLAY_MISHEARD.match(t) or _PLAY_GLUED.match(t):
+        if (m := _PLAY_MISHEARD.match(t) or _PLAY_GLUED.match(t)) and not _CONVERSATION.match(m.group(1)):
             return _play(orig, t, m.start(1))
 
     return None

@@ -158,3 +158,24 @@ Verification : Whisper `small` (processeur, int8, faisceau 5, vocabulaire « sal
 Sur les fichiers entiers, aucune des 200 captures de faux reveils ne contient la phrase. La duree ne depend presque pas du faisceau ni de la longueur : Whisper encode toujours 30 s.
 
 Choix : fenetre de 2,6 s prise 160 ms apres le declenchement, verification avant le bip (`wake_verify = true`). Cout : environ 2,3 s entre la fin de la phrase et le bip. Les mots dits pendant la verification ne sont pas captes : attendre le bip.
+
+## Cerveau local en jeu (qwen3.5:9b), 2026-12-06
+
+RTX 4060 8 Go, 16 Go de RAM, jeu a 165 images par seconde au repos. Releves `nvidia-smi` et charge du processeur chaque seconde, journal des commandes (`stt_ms`, `action_ms`), images par seconde lues par l'utilisateur.
+
+| Mesure | Resultat |
+|---|---|
+| Memoire video avec le jeu et le modele | 7,8 a 7,9 Go sur 8 pendant toute la partie |
+| Repartition du modele (`ollama ps`) | 36 % processeur, 64 % carte (21 couches sur 33), 8,7 Go avec un contexte de 65 536 |
+| Charge du processeur pendant une reponse | 70 a 86 % pendant 3 a 5 s (15 a 25 % sinon) |
+| Charge de la carte pendant une reponse | presque inchangee (environ 38 %) |
+| Images par seconde pendant une reponse | minimum environ 100, saccades et chutes breves a 40 |
+| Transcription | 2,0 a 2,6 s |
+| Reponse du modele (`action_ms`) | 3,2 a 7,5 s, 21 s pour la premiere (modele en cours de chargement) |
+| RAM libre en jeu | 3 Go sur 16 ; le prechargement de Whisper a echoue une fois (`mkl_malloc`) |
+
+Justesse : 2 reponses sur 6 contenaient une erreur de fait (« l'Argentine a gagne en 2014 »). La recherche web d'Ollama demande desormais des credits payants (HTTP 402).
+
+Commandes : « mets » est transcrit « mais » (2 fois sur 2) et « peux-tu mettre … sur Spotify » n'etait pas reconnu ; ces phrases partaient vers le modele.
+
+Choix de l'utilisateur : cerveau Claude Haiku 5.5 par l'API (rien sur la carte ni le processeur), Ollama reste une option avec un contexte limite a 4 096.

@@ -35,6 +35,8 @@ TOOL = {
         },
     },
 }
+# Sans num_ctx, Ollama reserve un contexte de 65536 jetons (8,7 Go au lieu de 6,6 Go) : trop pour partager la carte.
+OLLAMA_OPTIONS = {"num_ctx": 4096}
 _MONTHS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre",
            "novembre", "décembre")
 # Le petit modele local appelle l'outil moins d'une fois sur deux pour l'actualite (mesure du 2026-12-05) :
@@ -127,7 +129,8 @@ class OllamaBrain:
         self._on_search = on_search
 
     async def _call(self, messages: list[dict], tools: bool) -> dict:
-        body: dict = {"model": self._model, "messages": messages, "stream": False, "think": False}
+        body: dict = {"model": self._model, "messages": messages, "stream": False, "think": False,
+                      "options": OLLAMA_OPTIONS}
         if tools:
             body["tools"] = [TOOL]
         try:

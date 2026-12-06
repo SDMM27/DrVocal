@@ -6,6 +6,7 @@ Usage : uv run python tools/set_ollama_key.py        (demande la cle)
 import getpass
 import sys
 
+from drvocal.secrets_store import describe_key, sanitize_key
 from drvocal.storage import default_store
 
 NAME = "ollama_api_key"
@@ -17,12 +18,12 @@ def main(argv: list[str]) -> int:
         store.delete(NAME)
         print("Cle Ollama supprimee.")
         return 0
-    key = getpass.getpass("Cle API Ollama (ollama.com > Settings > Keys) : ").strip()
+    key = sanitize_key(getpass.getpass("Cle API Ollama (ollama.com > Settings > Keys) : "))
     if not key:
         print("Aucune cle saisie, rien n'a change.")
         return 1
     store.set(NAME, key)
-    print("Cle Ollama enregistree. Relance Dr Vocal pour activer la recherche web.")
+    print(f"Cle Ollama enregistree ({describe_key(key)}). Relance Dr Vocal pour activer la recherche web.")
     return 0
 
 

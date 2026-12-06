@@ -74,3 +74,32 @@ def test_stop_calls_hook(tmp_path):
     stopped = []
     Speaker(tmp_path / "v.onnx", play=lambda a, r: None, stop=lambda: stopped.append(1)).stop()
     assert stopped == [1]
+
+
+async def test_volume_scales_samples_and_keeps_dtype(tmp_path):
+    played = []
+    loud = np.array([1000, -1000, 32767, -32768], dtype=np.int16)
+    speaker = Speaker(tmp_path / "v.onnx", synth=lambda t: (loud, 22050), play=lambda a, r: played.append(a),
+                      volume=0.5)
+    await speaker.say("bonjour")
+    assert played[0].dtype == np.int16
+    assert played[0].tolist() == [500, -500, 16383, -16384]
+
+
+async def test_volume_zero_is_silent_and_full_is_untouched(tmp_path):
+    played = []
+    loud = np.array([1000, -1000], dtype=np.int16)
+    for volume in (0.0, 1.0):
+        speaker = Speaker(tmp_path / "v.onnx", synth=lambda t: (loud, 22050), play=lambda a, r: played.append(a),
+                          volume=volume)
+        await speaker.say("bonjour")
+    assert played[0].tolist() == [0, 0] and played[1].tolist() == [1000, -1000]
+
+
+async def test_volume_on_float_samples_is_clipped(tmp_path):
+    played = []
+    samples = np.array([0.5, -0.8], dtype=np.float32)
+    speaker = Speaker(tmp_path / "v.onnx", synth=lambda t: (samples, 22050), play=lambda a, r: played.append(a),
+                      volume=0.5)
+    await speaker.say("bonjour")
+    assert played[0].dtype == np.float32 and np.allclose(played[0], [0.25, -0.4])
