@@ -34,6 +34,9 @@ wake_verify = true
 # Voix Piper pour les lectures (messages Discord, questions de Claude), relatif a la racine du projet.
 tts_voice = "models/piper/fr_FR-siwis-medium.onnx"
 
+# Volume de la voix, de 0.0 (muet) a 1.0 (plein volume).
+tts_volume = 1.0
+
 # Assistant qui parle : confirmations et reponses a voix haute. « tais-toi » / « reparle » a la voix,
 # ou l'icone, changent le mode silencieux sans toucher a ce fichier.
 talk = true

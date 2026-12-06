@@ -34,8 +34,9 @@ class Speaker:
     """
 
     def __init__(self, voice_path: Path, synth: Synth | None = None, play: Play | None = None,
-                 stop: Callable[[], None] | None = None) -> None:
+                 stop: Callable[[], None] | None = None, volume: float = 1.0) -> None:
         self._path = Path(voice_path)
+        self._volume = volume
         self._voice: tuple[Path, Any] | None = None  # (chemin, voix Piper chargee)
         self._synth = synth or self._piper_synth
         self._play = play or _play_default
@@ -77,7 +78,16 @@ class Speaker:
 
     def _speak_blocking(self, text: str) -> None:
         audio, rate = self._synth(text)
-        self._play(audio, rate)
+        self._play(self._scaled(audio), rate)
+
+    def _scaled(self, audio: np.ndarray) -> np.ndarray:
+        """Volume applique aux echantillons avant la lecture, sans depasser la plage du type d'origine."""
+        if self._volume == 1.0:
+            return audio
+        if np.issubdtype(audio.dtype, np.integer):
+            info = np.iinfo(audio.dtype)
+            return np.clip(audio.astype(np.float32) * self._volume, info.min, info.max).astype(audio.dtype)
+        return np.clip(audio * self._volume, -1.0, 1.0).astype(audio.dtype)
 
     async def say(self, text: str) -> None:
         if not text.strip():

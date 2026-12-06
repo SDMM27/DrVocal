@@ -52,6 +52,7 @@ class Settings:
     web_search_enabled: bool = True  # recherche web (Claude : serveur Anthropic ; Ollama : seulement avec sa cle)
     ollama_api_key: str = ""  # coffre chiffre (tools/set_ollama_key.py), jamais dans config.toml
     follow_up_s: float = 6.0  # ecoute sans mot de reveil apres une reponse
+    tts_volume: float = 1.0  # volume de la voix, de 0.0 (muet) a 1.0
 
 
 def _as_bool(value: object) -> bool:
@@ -117,6 +118,9 @@ def load_settings(config_path: Path, store: SecretStore | None = None, *, missin
         provider = str(data.get("brain_provider", "claude")).strip().lower()
         if provider not in ("claude", "ollama"):
             raise ValueError(f"brain_provider doit valoir 'claude' ou 'ollama', recu {provider!r}")
+        volume = float(data.get("tts_volume", 1.0))
+        if not 0.0 <= volume <= 1.0:
+            raise ValueError(f"tts_volume doit etre entre 0.0 et 1.0, recu {volume!r}")
         key = str(data.get("push_to_talk_key", "mouse5")).strip().lower()
         if resolve_key(key) is None:
             raise ValueError(f"push_to_talk_key inconnue : {key!r}")
@@ -158,6 +162,7 @@ def load_settings(config_path: Path, store: SecretStore | None = None, *, missin
             web_search_enabled=_as_bool(data.get("web_search_enabled", True)),
             ollama_api_key=secret("ollama_api_key"),
             follow_up_s=float(data.get("follow_up_s", 6.0)),
+            tts_volume=volume,
         )
     except (TypeError, ValueError, AttributeError) as e:
         raise ConfigError(f"Valeur invalide dans {config_path} : {e}") from e

@@ -192,6 +192,17 @@ def test_invalid_brain_provider_raises(tmp_path):
         load_settings(write_config(tmp_path, 'brain_provider = "gpt"'))
 
 
+def test_tts_volume(tmp_path):
+    assert load_settings(empty_config(tmp_path)).tts_volume == 1.0
+    assert load_settings(write_config(tmp_path, "tts_volume = 0.4")).tts_volume == 0.4
+
+
+@pytest.mark.parametrize("value", ["1.5", "-0.1", '"fort"'])
+def test_tts_volume_out_of_range_raises(tmp_path, value):
+    with pytest.raises(ConfigError, match="tts_volume|float"):
+        load_settings(write_config(tmp_path, f"tts_volume = {value}"))
+
+
 def test_example_config_loads(tmp_path):
     from pathlib import Path
     example = Path(__file__).parent.parent / "config.example.toml"

@@ -172,7 +172,8 @@ async def amain(settings: Settings, screen, prefs=None, voices: dict[str, Path] 
     from drvocal.voices import resolve_voice
 
     voices = voices or {}
-    speaker = Speaker(resolve_voice(prefs.voice if prefs is not None else None, voices, _rooted(settings.tts_voice)))
+    speaker = Speaker(resolve_voice(prefs.voice if prefs is not None else None, voices, _rooted(settings.tts_voice)),
+                      volume=settings.tts_volume)
     vad = SileroVAD()
 
     def fresh_vad():
