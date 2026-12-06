@@ -44,6 +44,7 @@ async def test_simple_answer():
     assert await brain.ask("Qui a gagné en 2014 ?", []) == "L'Allemagne, un à zéro contre l'Argentine."
     body = chat.bodies[0]
     assert body["model"] == "m" and body["stream"] is False and body["think"] is False
+    assert body["options"] == {"num_ctx": 4096}
     assert body["messages"][0]["role"] == "system"
     assert body["messages"][-1] == {"role": "user", "content": "Qui a gagné en 2014 ?"}
 

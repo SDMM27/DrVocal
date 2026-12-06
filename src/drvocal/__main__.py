@@ -58,9 +58,11 @@ def migrate_from_checkout(store: SecretStore) -> list[str]:
 
 
 def _make_brain(settings: Settings, on_search):
-    """Cerveau Ollama des questions libres ; None si desactive ou sans voix (il ne servirait a rien)."""
+    """Cerveau des questions libres (Claude ou Ollama) ; None si desactive, sans voix ou sans cle Claude."""
     if not (settings.talk and settings.brain_enabled):
         return None
+    if settings.brain_provider == "claude":
+        return _make_claude_brain(settings, on_search)
     from drvocal.brain import OllamaBrain
     from drvocal.websearch import OllamaWebSearch
 
@@ -75,13 +77,30 @@ def _make_brain(settings: Settings, on_search):
                        on_search=on_search)
 
 
+def _make_claude_brain(settings: Settings, on_search):
+    if not settings.anthropic_api_key:
+        log.info("questions libres indisponibles : aucune cle Anthropic (tools/set_anthropic_key.py)")
+        return None
+    from anthropic import AsyncAnthropic
+
+    from drvocal.brain_claude import ClaudeBrain
+
+    client = AsyncAnthropic(api_key=settings.anthropic_api_key, timeout=settings.brain_timeout_s, max_retries=1)
+    log.info("questions libres : %s (Anthropic), recherche web %s", settings.claude_model,
+             "active" if settings.web_search_enabled else "inactive")
+    return ClaudeBrain(client, settings.claude_model, settings.web_search_enabled, on_search=on_search)
+
+
 async def _warm_up(settings: Settings) -> None:
     """Charge le modele dans Ollama au demarrage, pour que la premiere question n'attende pas ; jamais fatal."""
     import json
     import urllib.request
 
+    from drvocal.brain import OLLAMA_OPTIONS
+
     def blocking() -> None:
-        body = json.dumps({"model": settings.brain_model, "messages": [], "keep_alive": "30m"}).encode()
+        body = json.dumps({"model": settings.brain_model, "messages": [], "keep_alive": "30m",
+                           "options": OLLAMA_OPTIONS}).encode()
         req = urllib.request.Request(f"{settings.brain_url.rstrip('/')}/api/chat", data=body, method="POST",
                                      headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=120) as resp:
@@ -244,7 +263,7 @@ async def amain(settings: Settings, screen, prefs=None, voices: dict[str, Path] 
                 log.exception("journal des evenements en erreur")
 
     brain = _make_brain(settings, on_search)
-    if brain is not None:
+    if brain is not None and settings.brain_provider == "ollama":  # rien a charger pour Claude
         warm = loop.create_task(_warm_up(settings))
         background.add(warm)
         warm.add_done_callback(background.discard)

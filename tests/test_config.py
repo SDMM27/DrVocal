@@ -176,6 +176,22 @@ def test_assistant_settings_and_key(tmp_path):
     assert s.ollama_api_key == "k"
 
 
+def test_brain_provider_defaults_to_claude(tmp_path):
+    s = load_settings(empty_config(tmp_path), FakeStore())
+    assert (s.brain_provider, s.claude_model, s.anthropic_api_key) == ("claude", "claude-haiku-5-5", "")
+
+
+def test_brain_provider_settings_and_key(tmp_path):
+    cfg = 'brain_provider = "Ollama"\nclaude_model = "claude-x"'
+    s = load_settings(write_config(tmp_path, cfg), FakeStore(anthropic_api_key="sk"))
+    assert (s.brain_provider, s.claude_model, s.anthropic_api_key) == ("ollama", "claude-x", "sk")
+
+
+def test_invalid_brain_provider_raises(tmp_path):
+    with pytest.raises(ConfigError, match="brain_provider"):
+        load_settings(write_config(tmp_path, 'brain_provider = "gpt"'))
+
+
 def test_example_config_loads(tmp_path):
     from pathlib import Path
     example = Path(__file__).parent.parent / "config.example.toml"

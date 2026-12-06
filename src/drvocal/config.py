@@ -42,11 +42,14 @@ class Settings:
     stt_vocabulary: list[str] = field(default_factory=list)
     claude_command: str | None = None  # chemin de claude.exe ; sinon cherche dans le PATH
     talk: bool = True  # confirmations et reponses parlees (le mode silencieux se change a la voix)
-    brain_enabled: bool = True  # questions libres vers Ollama
+    brain_enabled: bool = True  # questions libres vers le cerveau
+    brain_provider: str = "claude"  # "claude" (API Anthropic) ou "ollama" (local)
+    claude_model: str = "claude-haiku-5-5"
+    anthropic_api_key: str = ""  # coffre chiffre (tools/set_anthropic_key.py), jamais dans config.toml
     brain_model: str = "qwen3.5:9b"
     brain_url: str = "http://localhost:11434"
     brain_timeout_s: float = 30.0
-    web_search_enabled: bool = True  # recherche web Ollama, seulement si la cle est enregistree
+    web_search_enabled: bool = True  # recherche web (Claude : serveur Anthropic ; Ollama : seulement avec sa cle)
     ollama_api_key: str = ""  # coffre chiffre (tools/set_ollama_key.py), jamais dans config.toml
     follow_up_s: float = 6.0  # ecoute sans mot de reveil apres une reponse
 
@@ -111,6 +114,9 @@ def load_settings(config_path: Path, store: SecretStore | None = None, *, missin
         wake_mode = str(data.get("wake_mode", "key")).strip().lower()
         if wake_mode not in ("voice", "key"):
             raise ValueError(f"wake_mode doit valoir 'voice' ou 'key', recu {wake_mode!r}")
+        provider = str(data.get("brain_provider", "claude")).strip().lower()
+        if provider not in ("claude", "ollama"):
+            raise ValueError(f"brain_provider doit valoir 'claude' ou 'ollama', recu {provider!r}")
         key = str(data.get("push_to_talk_key", "mouse5")).strip().lower()
         if resolve_key(key) is None:
             raise ValueError(f"push_to_talk_key inconnue : {key!r}")
@@ -143,6 +149,9 @@ def load_settings(config_path: Path, store: SecretStore | None = None, *, missin
             claude_command=str(data["claude_command"]).strip() or None if "claude_command" in data else None,
             talk=_as_bool(data.get("talk", True)),
             brain_enabled=_as_bool(data.get("brain_enabled", True)),
+            brain_provider=provider,
+            claude_model=str(data.get("claude_model", "claude-haiku-5-5")).strip(),
+            anthropic_api_key=secret("anthropic_api_key"),
             brain_model=str(data.get("brain_model", "qwen3.5:9b")).strip(),
             brain_url=str(data.get("brain_url", "http://localhost:11434")).strip(),
             brain_timeout_s=float(data.get("brain_timeout_s", 30.0)),
