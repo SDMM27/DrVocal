@@ -9,10 +9,10 @@ La conception complète (objectifs, anti-objectifs, décisions) est dans `docs/s
 - **Spotify** (compte Premium) : lance un titre, un album, un artiste ou une playlist par son nom ; pause, reprise, suivant, précédent, volume.
 - **Discord** via un bot personnel : écrire un message dans un salon, se déplacer dans un salon vocal, muter un autre membre (mute serveur), se muter ou se mettre en sourdine.
 - **Notes** : le texte dicté est enregistré mot pour mot dans un nouveau fichier `.txt` daté.
-- **Discussion** : il confirme ses actions à voix haute (« Voici Get Lucky de Daft Punk ») et répond aux questions libres (« qui a gagné la coupe du monde en 2014 ? ») avec un modèle de langage local (Ollama), qui peut faire une recherche web pour être plus précis. Voir « Discuter avec Dr Vocal ».
+- **Discussion** : il confirme ses actions à voix haute (« Voici Get Lucky de Daft Punk ») et répond aux questions libres (« qui a gagné la coupe du monde en 2014 ? ») avec Claude Haiku (API Anthropic, ou Ollama en option), qui peut faire une recherche web pour être plus précis. Voir « Discuter avec Dr Vocal ».
 - **Claude Code** (facultatif) : un prompt dicté lance une session Claude Code en arrière-plan, sur ton abonnement, dans le dossier d'un projet que tu nommes ; « importe mes sessions Claude » les ouvre ensuite dans l'app Claude.
 
-Tout est local : réveil, détection de fin de phrase, transcription (faster-whisper), compréhension des commandes (règles, sans réseau ni modèle de langage), réponses aux questions (modèle Ollama sur ton PC) et voix (Piper). Seules les actions Spotify, Discord et Claude Code, et les recherches web (décidées par le modèle, ou faites d'office pour une question d'actualité), passent par le réseau, et seulement après un réveil.
+Tout est local : réveil, détection de fin de phrase, transcription (faster-whisper), compréhension des commandes (règles, sans réseau ni modèle de langage), voix (Piper). Seules les actions Spotify, Discord et Claude Code, le texte des questions libres envoyé à l'API Anthropic (jamais l'audio) et les recherches web (décidées par le modèle, ou faites d'office pour une question d'actualité) passent par le réseau, et seulement après un réveil. Avec `brain_provider = "ollama"`, les réponses restent sur ton PC.
 
 ## Ce que Dr Vocal ne fait pas
 
@@ -41,11 +41,14 @@ Vérifications de développement (lancées aussi par la CI) : `uv run ruff check
 
 ### Discuter avec Dr Vocal
 
-Tout ce qui n'est pas une commande connue part vers un modèle de langage local, et la réponse (une ou deux phrases) est lue à voix haute. Après une réponse, il écoute encore quelques secondes sans mot de réveil (mode `voice`) : « et en 2018 ? » enchaîne.
+Tout ce qui n'est pas une commande connue part vers Claude Haiku (API Anthropic), et la réponse (une ou deux phrases) est lue à voix haute. Le texte de la question quitte le PC ; l'audio reste local. Après une réponse, il écoute encore quelques secondes sans mot de réveil (mode `voice`) : « et en 2018 ? » enchaîne.
 
-1. Installer [Ollama](https://ollama.com/download), puis le modèle : `ollama pull qwen3.5:9b` (6,6 Go). Sur une carte de 8 Go, il partage la mémoire vidéo avec le jeu : si le jeu ralentit pendant une réponse, choisir un modèle plus petit dans `brain_model`.
-2. Facultatif, recherche web : créer une clé sur ollama.com (Settings > Keys), puis `uv run python tools/set_ollama_key.py`. La clé va dans le coffre chiffré, jamais dans `config.toml`. Sans clé, le modèle répond seul. Une question qui parle d'actualité (hier, aujourd'hui, score, météo, prix, dernier, match…) est cherchée d'office, car le petit modèle oublie souvent de chercher et invente ; les autres le sont si le modèle le demande. Les recherches envoyées à ollama.com figurent dans le journal (`web_search`).
-3. Réglages dans `config.toml` : `talk`, `brain_enabled`, `brain_model`, `brain_url`, `web_search_enabled`, `follow_up_s` (voir `config.example.toml`).
+1. Créer un compte sur [console.anthropic.com](https://console.anthropic.com), acheter des crédits et fixer une limite de dépense mensuelle.
+2. Créer une clé d'API (API keys), puis lancer `uv run python tools/set_anthropic_key.py` et la coller **avec un clic droit** dans la console (Ctrl+V peut insérer un caractère invisible ; l'outil nettoie la clé et affiche sa longueur et ses 7 premiers caractères pour vérifier). La connexion par `ant auth login` n'est pas prise en charge : seule la clé d'API fonctionne. La clé va dans le coffre chiffré, jamais dans `config.toml`. Sans clé, les questions libres sont indisponibles (message dans les logs).
+3. Coûts : Haiku 5.5 coûte 0,10 $ par million de jetons en entrée et 0,50 $ en sortie, soit environ 0,0002 $ par question. La recherche web coûte 10 $ les 1 000 recherches, plus les jetons des résultats. Une question qui parle d'actualité (hier, aujourd'hui, score, météo, prix, dernier, match…) est cherchée d'office ; les autres le sont si le modèle le demande. Les recherches figurent dans le journal (`web_search`). `web_search_enabled = false` coupe la recherche.
+4. Réglages dans `config.toml` : `talk`, `brain_enabled`, `brain_provider`, `claude_model`, `web_search_enabled`, `brain_timeout_s`, `follow_up_s`, `tts_volume` (volume de la voix, de 0.0 à 1.0) (voir `config.example.toml`).
+
+**Ollama (option)** : `brain_provider = "ollama"` utilise un modèle local. Installer [Ollama](https://ollama.com/download), puis `ollama pull qwen3.5:9b` (6,6 Go) ; réglages `brain_model` et `brain_url`. Sur une carte de 8 Go avec un jeu lancé, le modèle de 9 milliards de paramètres tourne en partie sur le processeur (36 % mesuré) et fait saccader le jeu : préférer Claude, ou un modèle plus petit. La recherche web d'Ollama exige désormais des crédits payants sur ollama.com (clé : `uv run python tools/set_ollama_key.py`) ; sans clé, le modèle répond seul.
 
 Phrases utiles :
 
