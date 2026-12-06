@@ -31,8 +31,13 @@ wake_threshold = 0.9
 # reveils sur la conversation ou le son du PC, au prix de ~2,5 s avant le bip (mesure du 2026-12-04).
 wake_verify = true
 
-# Voix Piper pour les lectures (messages Discord, questions de Claude), relatif a la racine du projet.
+# Voix Piper (locale), relatif a la racine du projet : voix de secours sans reseau, ou voix principale si tts_online = false.
 tts_voice = "models/piper/fr_FR-siwis-medium.onnx"
+
+# Voix neuronales Microsoft en ligne (edge-tts) : bien plus naturelles, le texte lu part chez Microsoft.
+# tts_online_voice : vivienne ou remy (multilingues, titres anglais bien prononces), denise, henri.
+tts_online = true
+tts_online_voice = "vivienne"
 
 # Volume de la voix, de 0.0 (muet) a 1.0 (plein volume).
 tts_volume = 1.0

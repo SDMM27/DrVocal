@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import io
 import logging
 from collections.abc import Callable
 from pathlib import Path
@@ -11,7 +13,67 @@ import numpy as np
 log = logging.getLogger(__name__)
 
 Synth = Callable[[str], tuple[np.ndarray, int]]
+OnlineSynth = Callable[[str, str], tuple[np.ndarray, int]]  # (identifiant de voix, texte)
 Play = Callable[[np.ndarray, int], None]
+
+ONLINE_TIMEOUT_S = 8.0
+
+
+CACHED_MAX_CHARS = 80  # phrases courtes (confirmations) gardees sur disque : rejouees sans reseau
+
+
+def _decode_mp3(mp3: bytes) -> tuple[np.ndarray, int]:
+    import av
+
+    with av.open(io.BytesIO(mp3), mode="r") as box:
+        stream = box.streams.audio[0]
+        rate = stream.rate
+        frames = [frame.to_ndarray().reshape(-1, frame.samples)[0] for frame in box.decode(stream)]
+    return np.concatenate(frames).astype(np.float32), rate
+
+
+def _edge_fetch(voice: str, text: str) -> bytes:
+    import edge_tts
+
+    async def fetch() -> bytes:
+        data = bytearray()
+        async for chunk in edge_tts.Communicate(text, voice).stream():
+            if chunk["type"] == "audio":
+                data += chunk.get("data", b"")
+        return bytes(data)
+
+    mp3 = asyncio.run(asyncio.wait_for(fetch(), ONLINE_TIMEOUT_S))  # fil de synthese : boucle a part
+    if not mp3:
+        raise RuntimeError("aucun son recu du service")
+    return mp3
+
+
+def edge_synth(cache_dir: Path | None = None, fetch: Callable[[str, str], bytes] = _edge_fetch) -> OnlineSynth:
+    """Voix neuronale Microsoft (edge-tts) : MP3 recu en entier puis decode en float32 mono.
+
+    Phrases courtes gardees dans `cache_dir` (une par voix et par texte) : rejouees sans attendre le reseau.
+    """
+    def synth(voice: str, text: str) -> tuple[np.ndarray, int]:
+        cached = None
+        if cache_dir is not None and len(text) <= CACHED_MAX_CHARS:
+            key = hashlib.sha1(f"{voice}|{text}".encode()).hexdigest()
+            cached = cache_dir / f"{key}.mp3"
+            if cached.is_file():
+                try:
+                    return _decode_mp3(cached.read_bytes())
+                except Exception as exc:  # fichier abime : on le refait
+                    log.warning("cache de voix illisible (%s), nouvelle synthese", exc)
+        mp3 = fetch(voice, text)
+        audio = _decode_mp3(mp3)
+        if cached is not None:
+            try:
+                cached.parent.mkdir(parents=True, exist_ok=True)
+                cached.write_bytes(mp3)
+            except OSError as exc:
+                log.warning("cache de voix impossible (%s)", exc)
+        return audio
+
+    return synth
 
 
 def _play_default(audio: np.ndarray, rate: int) -> None:
@@ -28,14 +90,19 @@ def _stop_default() -> None:
 
 
 class Speaker:
-    """Voix Piper : synthese puis lecture, une phrase a la fois, hors de la boucle asyncio.
+    """Synthese puis lecture, une phrase a la fois, hors de la boucle asyncio.
 
-    Voix absente ou erreur : avertissement journalise, retour silencieux.
+    Voix : un fichier Piper (Path, locale) ou un identifiant edge-tts (str, en ligne). Voix en ligne en
+    echec (reseau, service) : repli sur la voix Piper `fallback`. Voix absente ou erreur : avertissement
+    journalise, retour silencieux.
     """
 
-    def __init__(self, voice_path: Path, synth: Synth | None = None, play: Play | None = None,
-                 stop: Callable[[], None] | None = None, volume: float = 1.0) -> None:
-        self._path = Path(voice_path)
+    def __init__(self, voice_path: Path | str, synth: Synth | None = None, play: Play | None = None,
+                 stop: Callable[[], None] | None = None, volume: float = 1.0, fallback: Path | None = None,
+                 online: OnlineSynth | None = None) -> None:
+        self._path: Path | str = voice_path if isinstance(voice_path, str) else Path(voice_path)
+        self._fallback = fallback
+        self._online = online or edge_synth()
         self._volume = volume
         self._voice: tuple[Path, Any] | None = None  # (chemin, voix Piper chargee)
         self._synth = synth or self._piper_synth
@@ -43,29 +110,31 @@ class Speaker:
         self._stop = stop or _stop_default
         self._lock = asyncio.Lock()
         self._speaking = False
+        self._stopped = False
 
     @property
-    def voice_path(self) -> Path:
+    def voice_path(self) -> Path | str:
         return self._path
 
     @property
     def speaking(self) -> bool:
         return self._speaking
 
-    def set_voice(self, path: Path) -> None:
+    def set_voice(self, path: Path | str) -> None:
         """Prend effet a la phrase suivante : la voix Piper est rechargee a la demande."""
-        self._path = Path(path)
+        self._path = path if isinstance(path, str) else Path(path)
         self._voice = None
 
     def stop(self) -> None:
-        """Coupe la phrase en cours (reveil pendant que Dr Vocal parle)."""
+        """Coupe la phrase en cours (reveil pendant que Dr Vocal parle), meme pendant sa synthese."""
+        self._stopped = True
         try:
             self._stop()
         except Exception as exc:
             log.warning("arret de la voix impossible (%s)", exc)
 
     def _piper_synth(self, text: str) -> tuple[np.ndarray, int]:
-        path = self._path
+        path = self._piper_path()
         cached = self._voice
         if cached is None or cached[0] != path:  # voix changee pendant un chargement : on recharge la bonne
             from piper import PiperVoice
@@ -76,8 +145,23 @@ class Speaker:
         audio = np.concatenate([c.audio_int16_array for c in chunks])
         return audio, chunks[0].sample_rate
 
+    def _piper_path(self) -> Path:
+        return self._fallback if isinstance(self._path, str) and self._fallback else Path(self._path)
+
     def _speak_blocking(self, text: str) -> None:
-        audio, rate = self._synth(text)
+        voice = self._path
+        if isinstance(voice, str):
+            try:
+                audio, rate = self._online(voice, text)
+            except Exception as exc:
+                if self._fallback is None:
+                    raise
+                log.warning("voix en ligne indisponible (%s), repli sur Piper", exc or type(exc).__name__)
+                audio, rate = self._synth(text)
+        else:
+            audio, rate = self._synth(text)
+        if self._stopped:  # coupee pendant la synthese (voix en ligne : jusqu'a 8 s) : on ne la joue pas
+            return
         self._play(self._scaled(audio), rate)
 
     def _scaled(self, audio: np.ndarray) -> np.ndarray:
@@ -93,10 +177,12 @@ class Speaker:
         if not text.strip():
             return
         async with self._lock:
-            if self._synth == self._piper_synth and not self._path.exists():
+            if (not isinstance(self._path, str) and self._synth == self._piper_synth
+                    and not self._path.exists()):
                 log.warning("voix Piper absente (%s), phrase ignoree", self._path)
                 return
             self._speaking = True
+            self._stopped = False
             try:
                 await asyncio.to_thread(self._speak_blocking, text)
             except Exception as exc:

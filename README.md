@@ -53,14 +53,16 @@ Tout ce qui n'est pas une commande connue part vers Claude Haiku (API Anthropic)
 Phrases utiles :
 
 - « tais-toi » / « mode silencieux » : plus aucune phrase, seulement les sons ; les questions libres ne sont plus traitées. « reparle » pour revenir.
-- « change de voix », « prends la voix de Tom » : voix parmi celles installées dans `models/piper`. Le choix est gardé au prochain lancement.
+- « change de voix », « prends la voix de Rémy » : voix en ligne (Vivienne, Rémy, Denise, Henri) et voix Piper installées dans `models/piper`. Le choix est gardé au prochain lancement.
 - L'icône de la barre des tâches propose aussi « Voix » et « Mode silencieux ».
 
 Une phrase qui commence comme une commande (« mets… », « envoie… ») mais n'est pas comprise reçoit « je n'ai pas compris la commande » au lieu d'une réponse du modèle. Pendant qu'il parle, le mot de réveil est ignoré (il pourrait l'entendre dans sa propre voix) ; en mode touche, appuyer sur la touche coupe la phrase.
 
-### Voix Piper
+### Voix
 
-La voix de Dr Vocal (confirmations, réponses, lecture des messages Discord) n'est pas dans le dépôt. Télécharger la voix par défaut dans `models/piper` :
+Par défaut, Dr Vocal parle avec une voix neuronale Microsoft en ligne (`tts_online`, voix Vivienne), bien plus naturelle que Piper et qui prononce correctement les titres anglais. Le texte lu (réponses, messages Discord) est envoyé au service de Microsoft. Ce service est celui de la lecture à voix haute d'Edge, sans garantie : sans réseau ou s'il ne répond pas, Dr Vocal reprend la voix Piper. Il faut compter environ 0,8 s de plus par phrase ; les phrases courtes déjà dites sont gardées dans `%LOCALAPPDATA%\DrVocal\cache\voix` et repartent aussitôt.
+
+La voix Piper (secours, ou voix principale avec `tts_online = false`) n'est pas dans le dépôt. Télécharger la voix par défaut dans `models/piper` :
 
 ```powershell
 uv run python -m piper.download_voices fr_FR-siwis-medium --data-dir models/piper
@@ -108,7 +110,9 @@ Tous les réglages sont dans `config.toml` (modèle : `config.example.toml`). Un
 
 | Réglage | Défaut | Rôle |
 |---|---|---|
-| `tts_voice` | `"models/piper/fr_FR-siwis-medium.onnx"` | Voix Piper, relatif à la racine. |
+| `tts_voice` | `"models/piper/fr_FR-siwis-medium.onnx"` | Voix Piper, relatif à la racine. Voix de secours quand la voix en ligne ne répond pas. |
+| `tts_online` | `true` | Voix neuronales Microsoft en ligne (edge-tts). `false` : Piper seulement, rien ne sort du PC. |
+| `tts_online_voice` | `"vivienne"` | Voix en ligne par défaut : `vivienne`, `remy` (multilingues), `denise`, `henri`. |
 | `stt_model` | `"small"` | Modèle faster-whisper. Le banc d'essai `tools/bench_stt.py` compare `small`, `medium` et `large-v3-turbo`. |
 | `stt_device` | `"cpu"` | `cpu` ou `cuda`. Sur CPU, le jeu garde la carte graphique. |
 | `notes_dir` | `Documents/NOTES` | Dossier des notes (créé au besoin). |
