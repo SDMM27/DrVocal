@@ -45,12 +45,12 @@ class Settings:
     brain_enabled: bool = True  # questions libres vers le cerveau
     brain_provider: str = "claude"  # "claude" (API Anthropic) ou "ollama" (local)
     claude_model: str = "claude-haiku-5-5"
-    anthropic_api_key: str = ""  # coffre chiffre (tools/set_anthropic_key.py), jamais dans config.toml
+    anthropic_api_key: str = field(default="", repr=False)  # coffre chiffre (tools/set_anthropic_key.py), jamais dans config.toml
     brain_model: str = "qwen3.5:9b"
     brain_url: str = "http://localhost:11434"
     brain_timeout_s: float = 30.0
     web_search_enabled: bool = True  # recherche web (Claude : serveur Anthropic ; Ollama : seulement avec sa cle)
-    ollama_api_key: str = ""  # coffre chiffre (tools/set_ollama_key.py), jamais dans config.toml
+    ollama_api_key: str = field(default="", repr=False)  # coffre chiffre (tools/set_ollama_key.py), jamais dans config.toml
     follow_up_s: float = 6.0  # ecoute sans mot de reveil apres une reponse
     tts_volume: float = 1.0  # volume de la voix, de 0.0 (muet) a 1.0
 

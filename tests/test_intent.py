@@ -89,7 +89,12 @@ def test_long_misheard_mets_is_play(text, query, settings):
 @pytest.mark.parametrize("text", [
     "mais c'est un peu complique", "mais non", "mais c'est pas du tout ce que je voulais de toi",
     "mais je ne sais pas de quoi tu parles vraiment", "mais non je ne veux pas sur spotify",
-    "mais pourquoi tu fais ca de cette facon la", "mais ce n'est pas la bonne chose pour moi"])
+    "mais pourquoi tu fais ca de cette facon la", "mais ce n'est pas la bonne chose pour moi",
+    "Mais le prix de la baguette ?", "Mais la coupe du monde de 2018 ?",
+    "Mais qui a gagné la coupe du monde de 2018 ?", "Mais quel est le prix de la baguette ?",
+    "Mais la météo de demain à Paris ?", "Mais le président de la France",
+    "Mais la capitale de l'Australie", "Mais le score du match de hier soir",
+    "Mais Get Lucky de Daft Punk ?"])
 def test_mais_conversation_is_not_play(text, settings):
     assert parse(text, settings) is None
 

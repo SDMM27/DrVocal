@@ -119,6 +119,9 @@ _PLAY_MISHEARD = _rx(r"^(?:mais|mai|may|mes|met|me) (.+)$")
 # "sur Spotify" ou la forme "<titre> de <artiste>", et jamais pour de la conversation ("mais c'est complique").
 _MAIS_MAX_WORDS = 10
 _PLAY_MAIS = _rx(r"^mais (.+)$")
+# Une question ou un groupe nominal ("mais le prix de la baguette ?", "mais qui a gagne...") n'est jamais un titre.
+_MAIS_NOT_TITLE = re.compile(r"^(?:(?:le|la|les|un|une|des|du|au|aux|qui|quel|quelle|quels|quelles|combien|quand|ou|"
+                             r"est|lequel|laquelle|ton|ta|tes|son|sa|ses|mon|ma|mes)(?:\s|$)|l')")
 _MAIS_TITLE_ARTIST = re.compile(r"^\S+(?:\s+\S+)*?\s+de\s+(?:\S+\s+){0,3}\S+$")
 _CONVERSATION = re.compile(r"^(?:(?:non|oui|si|bon|ben|bah|alors|ce|ca|je|tu|il|elle|on|nous|vous|ils|y|quoi|enfin|"
                            r"pourquoi|comment|que|et|ou|donc|vraiment)(?:\s|$)|(?:c|j|t|qu)')")
@@ -239,7 +242,8 @@ def parse(text: str, settings: Settings) -> Intent | None:
     if m := _PLAY_MAIS.match(t):
         rest = m.group(1)
         long_enough = _MISHEARD_MAX_WORDS < len(t.split()) <= _MAIS_MAX_WORDS
-        if long_enough and not _CONVERSATION.match(rest) and (
+        question = text.rstrip().endswith("?")
+        if long_enough and not question and not _CONVERSATION.match(rest) and not _MAIS_NOT_TITLE.match(rest) and (
                 _ON_SPOTIFY.search(t, m.start(1)) or _MAIS_TITLE_ARTIST.match(rest)):
             return _play(orig, t, m.start(1))
 
