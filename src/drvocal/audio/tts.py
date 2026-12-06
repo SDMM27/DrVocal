@@ -110,6 +110,7 @@ class Speaker:
         self._stop = stop or _stop_default
         self._lock = asyncio.Lock()
         self._speaking = False
+        self._stopped = False
 
     @property
     def voice_path(self) -> Path | str:
@@ -125,7 +126,8 @@ class Speaker:
         self._voice = None
 
     def stop(self) -> None:
-        """Coupe la phrase en cours (reveil pendant que Dr Vocal parle)."""
+        """Coupe la phrase en cours (reveil pendant que Dr Vocal parle), meme pendant sa synthese."""
+        self._stopped = True
         try:
             self._stop()
         except Exception as exc:
@@ -158,6 +160,8 @@ class Speaker:
                 audio, rate = self._synth(text)
         else:
             audio, rate = self._synth(text)
+        if self._stopped:  # coupee pendant la synthese (voix en ligne : jusqu'a 8 s) : on ne la joue pas
+            return
         self._play(self._scaled(audio), rate)
 
     def _scaled(self, audio: np.ndarray) -> np.ndarray:
@@ -178,6 +182,7 @@ class Speaker:
                 log.warning("voix Piper absente (%s), phrase ignoree", self._path)
                 return
             self._speaking = True
+            self._stopped = False
             try:
                 await asyncio.to_thread(self._speak_blocking, text)
             except Exception as exc:

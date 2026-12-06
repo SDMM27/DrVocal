@@ -173,3 +173,19 @@ def test_edge_synth_caches_short_phrases(tmp_path):
     assert rate == 24000 and audio.dtype == np.float32 and len(again) == len(audio)
     assert calls == ["Je lance la musique.", "x" * 200, "x" * 200]
     assert len(list(tmp_path.glob("*.mp3"))) == 1
+
+
+async def test_stop_during_synthesis_skips_playback(tmp_path):
+    played = []
+    speaker: Speaker
+
+    def online(voice, text):
+        speaker.stop()  # touche pressee pendant le chargement de la voix en ligne
+        return np.zeros(10, dtype=np.float32), 24000
+
+    speaker = Speaker("fr-FR-DeniseNeural", play=lambda a, r: played.append(r), stop=lambda: None, online=online)
+    await speaker.say("une longue reponse")
+    assert played == []
+    speaker._online = lambda v, t: (np.zeros(10, dtype=np.float32), 24000)
+    await speaker.say("phrase suivante")
+    assert played == [24000]
