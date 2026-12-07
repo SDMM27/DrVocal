@@ -108,7 +108,7 @@ async def test_volume_on_float_samples_is_clipped(tmp_path):
 async def test_online_voice_is_used_for_string_voices(tmp_path):
     played, asked = [], []
 
-    def online(voice, text):
+    def online(voice, text, cache=True):
         asked.append((voice, text))
         return np.zeros(10, dtype=np.float32), 24000
 
@@ -121,7 +121,7 @@ async def test_online_voice_is_used_for_string_voices(tmp_path):
 async def test_online_failure_falls_back_to_piper(tmp_path, caplog):
     played = []
 
-    def offline(voice, text):
+    def offline(voice, text, cache=True):
         raise OSError("pas de reseau")
 
     speaker = Speaker("fr-FR-DeniseNeural", synth=lambda t: (AUDIO, 22050), play=lambda a, r: played.append(r),
@@ -134,7 +134,7 @@ async def test_online_failure_falls_back_to_piper(tmp_path, caplog):
 async def test_online_voice_never_checks_a_file(tmp_path):
     played = []
     speaker = Speaker("fr-FR-DeniseNeural", play=lambda a, r: played.append(r),
-                      online=lambda v, t: (np.zeros(10, dtype=np.float32), 24000))
+                      online=lambda v, t, cache=True: (np.zeros(10, dtype=np.float32), 24000))
     await speaker.say("bonjour")
     assert played == [24000]
 
@@ -179,13 +179,73 @@ async def test_stop_during_synthesis_skips_playback(tmp_path):
     played = []
     speaker: Speaker
 
-    def online(voice, text):
+    def online(voice, text, cache=True):
         speaker.stop()  # touche pressee pendant le chargement de la voix en ligne
         return np.zeros(10, dtype=np.float32), 24000
 
     speaker = Speaker("fr-FR-DeniseNeural", play=lambda a, r: played.append(r), stop=lambda: None, online=online)
     await speaker.say("une longue reponse")
     assert played == []
-    speaker._online = lambda v, t: (np.zeros(10, dtype=np.float32), 24000)
+    speaker._online = lambda v, t, cache=True: (np.zeros(10, dtype=np.float32), 24000)
     await speaker.say("phrase suivante")
     assert played == [24000]
+
+
+def test_split_sentences_keeps_short_text_whole_and_merges_tiny_parts():
+    from drvocal.audio.tts import split_sentences
+
+    assert split_sentences("Oui. Je lance la musique.") == ["Oui. Je lance la musique."]
+    long = "Oui. Paris est la capitale de la France depuis longtemps. Elle compte deux millions d'habitants. Voila."
+    assert split_sentences(long) == [
+        "Oui. Paris est la capitale de la France depuis longtemps.",
+        "Elle compte deux millions d'habitants. Voila.",
+    ]
+
+
+async def test_long_answer_is_spoken_sentence_by_sentence(tmp_path):
+    asked, played = [], []
+
+    def online(voice, text, cache=True):
+        asked.append((text, cache))
+        return np.zeros(10, dtype=np.float32), 24000
+
+    speaker = Speaker("fr-FR-DeniseNeural", play=lambda a, r: played.append(r), online=online)
+    await speaker.say("Premiere phrase assez longue pour rester seule. Deuxieme phrase elle aussi assez longue.")
+    assert asked == [("Premiere phrase assez longue pour rester seule.", False),
+                     ("Deuxieme phrase elle aussi assez longue.", False)]
+    assert played == [24000, 24000]
+
+
+async def test_short_phrase_goes_to_the_cache(tmp_path):
+    asked = []
+    speaker = Speaker("fr-FR-DeniseNeural", play=lambda a, r: None,
+                      online=lambda v, t, cache=True: asked.append(cache) or (np.zeros(10, dtype=np.float32), 24000))
+    await speaker.say("Je lance la musique.")
+    assert asked == [True]
+
+
+async def test_after_an_online_failure_piper_keeps_the_voice(tmp_path):
+    calls, played = [], []
+
+    def offline(voice, text, cache=True):
+        calls.append(text)
+        raise TimeoutError()
+
+    speaker = Speaker("fr-FR-DeniseNeural", synth=lambda t: (AUDIO, 22050), play=lambda a, r: played.append(r),
+                      online=offline, fallback=tmp_path / "v.onnx")
+    await speaker.say("bonjour")
+    await speaker.say("encore")
+    assert calls == ["bonjour"] and played == [22050, 22050]
+    speaker.set_voice("fr-FR-HenriNeural")  # nouvelle voix choisie : on retente le service
+    await speaker.say("salut")
+    assert calls == ["bonjour", "salut"]
+
+
+async def test_online_timeout_is_logged_by_name(tmp_path, caplog):
+    def offline(voice, text, cache=True):
+        raise TimeoutError()
+
+    speaker = Speaker("fr-FR-DeniseNeural", synth=lambda t: (AUDIO, 22050), play=lambda a, r: None,
+                      online=offline, fallback=tmp_path / "v.onnx")
+    await speaker.say("bonjour")
+    assert "TimeoutError" in caplog.text
