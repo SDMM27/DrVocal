@@ -4,7 +4,10 @@ import asyncio
 import hashlib
 import io
 import logging
+import re
+import time
 from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -13,13 +16,35 @@ import numpy as np
 log = logging.getLogger(__name__)
 
 Synth = Callable[[str], tuple[np.ndarray, int]]
-OnlineSynth = Callable[[str, str], tuple[np.ndarray, int]]  # (identifiant de voix, texte)
+OnlineSynth = Callable[..., tuple[np.ndarray, int]]  # (identifiant de voix, texte, cache=bool)
 Play = Callable[[np.ndarray, int], None]
 
-ONLINE_TIMEOUT_S = 8.0
+ONLINE_TIMEOUT_S = 6.0  # par phrase (service mesure entre 1,6 et 4,2 s) : au-dela, repli sur Piper
+OFFLINE_RETRY_S = 300.0  # apres une panne de la voix en ligne, Piper garde la parole ce temps-la (voix stable)
+MIN_PART_CHARS = 25  # morceaux plus courts colles au suivant : moins de requetes, intonation plus naturelle
 
 
 CACHED_MAX_CHARS = 80  # phrases courtes (confirmations) gardees sur disque : rejouees sans reseau
+
+
+def split_sentences(text: str) -> list[str]:
+    """Coupe une reponse en phrases pour dire la premiere pendant que la suivante se prepare.
+
+    Texte court (une confirmation) : laisse entier. Morceaux trop courts colles au suivant.
+    """
+    text = text.strip()
+    if len(text) <= CACHED_MAX_CHARS:
+        return [text]
+    parts: list[str] = []
+    for piece in re.split(r"(?<=[.!?…;:])\s+", text):
+        if parts and len(parts[-1]) < MIN_PART_CHARS:
+            parts[-1] = f"{parts[-1]} {piece}"
+        else:
+            parts.append(piece)
+    if len(parts) > 1 and len(parts[-1]) < MIN_PART_CHARS:
+        last = parts.pop()
+        parts[-1] = f"{parts[-1]} {last}"
+    return [p for p in parts if p.strip()]
 
 
 def _decode_mp3(mp3: bytes) -> tuple[np.ndarray, int]:
@@ -53,9 +78,9 @@ def edge_synth(cache_dir: Path | None = None, fetch: Callable[[str, str], bytes]
 
     Phrases courtes gardees dans `cache_dir` (une par voix et par texte) : rejouees sans attendre le reseau.
     """
-    def synth(voice: str, text: str) -> tuple[np.ndarray, int]:
+    def synth(voice: str, text: str, cache: bool = True) -> tuple[np.ndarray, int]:
         cached = None
-        if cache_dir is not None and len(text) <= CACHED_MAX_CHARS:
+        if cache and cache_dir is not None and len(text) <= CACHED_MAX_CHARS:
             key = hashlib.sha1(f"{voice}|{text}".encode()).hexdigest()
             cached = cache_dir / f"{key}.mp3"
             if cached.is_file():
@@ -93,8 +118,9 @@ class Speaker:
     """Synthese puis lecture, une phrase a la fois, hors de la boucle asyncio.
 
     Voix : un fichier Piper (Path, locale) ou un identifiant edge-tts (str, en ligne). Voix en ligne en
-    echec (reseau, service) : repli sur la voix Piper `fallback`. Voix absente ou erreur : avertissement
-    journalise, retour silencieux.
+    echec (reseau, service) : repli sur la voix Piper `fallback`, gardee OFFLINE_RETRY_S pour ne pas changer
+    de voix a chaque phrase. Reponse longue : dite phrase par phrase, la suivante synthetisee pendant la
+    lecture. Voix absente ou erreur : avertissement journalise, retour silencieux.
     """
 
     def __init__(self, voice_path: Path | str, synth: Synth | None = None, play: Play | None = None,
@@ -111,6 +137,7 @@ class Speaker:
         self._lock = asyncio.Lock()
         self._speaking = False
         self._stopped = False
+        self._offline_until = 0.0  # voix en ligne en panne : Piper jusqu'a cet instant (time.monotonic)
 
     @property
     def voice_path(self) -> Path | str:
@@ -124,6 +151,7 @@ class Speaker:
         """Prend effet a la phrase suivante : la voix Piper est rechargee a la demande."""
         self._path = path if isinstance(path, str) else Path(path)
         self._voice = None
+        self._offline_until = 0.0
 
     def stop(self) -> None:
         """Coupe la phrase en cours (reveil pendant que Dr Vocal parle), meme pendant sa synthese."""
@@ -148,21 +176,39 @@ class Speaker:
     def _piper_path(self) -> Path:
         return self._fallback if isinstance(self._path, str) and self._fallback else Path(self._path)
 
-    def _speak_blocking(self, text: str) -> None:
+    def _synth_part(self, text: str, cache: bool) -> tuple[np.ndarray, int]:
         voice = self._path
-        if isinstance(voice, str):
-            try:
-                audio, rate = self._online(voice, text)
-            except Exception as exc:
-                if self._fallback is None:
-                    raise
-                log.warning("voix en ligne indisponible (%s), repli sur Piper", exc or type(exc).__name__)
-                audio, rate = self._synth(text)
-        else:
-            audio, rate = self._synth(text)
-        if self._stopped:  # coupee pendant la synthese (voix en ligne : jusqu'a 8 s) : on ne la joue pas
-            return
-        self._play(self._scaled(audio), rate)
+        if not isinstance(voice, str):
+            return self._synth(text)
+        if self._fallback is not None and time.monotonic() < self._offline_until:
+            return self._synth(text)
+        try:
+            return self._online(voice, text, cache=cache)
+        except Exception as exc:
+            if self._fallback is None:
+                raise
+            self._offline_until = time.monotonic() + OFFLINE_RETRY_S
+            log.warning("voix en ligne indisponible (%s), repli sur Piper pour %d s",
+                        str(exc) or type(exc).__name__, OFFLINE_RETRY_S)
+            return self._synth(text)
+
+    def _speak_blocking(self, text: str) -> None:
+        parts = split_sentences(text)
+        cache = len(parts) == 1  # seules les phrases courtes entieres vont au cache disque
+        pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="drvocal-tts")
+        try:
+            pending: Future[tuple[np.ndarray, int]] = pool.submit(self._synth_part, parts[0], cache)
+            for nxt in [*parts[1:], None]:
+                audio, rate = pending.result()
+                if self._stopped:  # coupee pendant la synthese : on ne joue pas
+                    return
+                if nxt is not None:  # la phrase suivante se prepare pendant la lecture
+                    pending = pool.submit(self._synth_part, nxt, cache)
+                self._play(self._scaled(audio), rate)
+                if self._stopped:
+                    return
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)
 
     def _scaled(self, audio: np.ndarray) -> np.ndarray:
         """Volume applique aux echantillons avant la lecture, sans depasser la plage du type d'origine."""
