@@ -128,6 +128,8 @@ _CONVERSATION = re.compile(r"^(?:(?:non|oui|si|bon|ben|bah|alors|ce|ca|je|tu|il|
 # Forme collee : au moins deux mots, sinon de vrais mots passeraient ("message" -> "sage").
 _PLAY_GLUED = re.compile(r"^(?:mais|mai|may|mes|met|me)([a-z][\w']+\s+\S.*)$")
 _ARTICLE = _rx(r"(?:du|des|de la|de) (?=\S)")  # sans ^ : appele avec une position
+# "mets le titre Actrice de ..." : le mot "titre" n'est pas dans le nom du morceau.
+_TITLE_WORD = _rx(r"(?:le titre|la chanson|le morceau|le son) (?=\S)")
 _ON_SPOTIFY = _rx(r" (?:sur|dans|avec|depuis) spotify$")  # "joue Daryana sur Spotify"
 
 
@@ -243,7 +245,8 @@ def parse(text: str, settings: Settings) -> Intent | None:
         rest = m.group(1)
         long_enough = _MISHEARD_MAX_WORDS < len(t.split()) <= _MAIS_MAX_WORDS
         question = text.rstrip().endswith("?")
-        if long_enough and not question and not _CONVERSATION.match(rest) and not _MAIS_NOT_TITLE.match(rest) and (
+        titled = _TITLE_WORD.match(rest) or not _MAIS_NOT_TITLE.match(rest)
+        if long_enough and not question and not _CONVERSATION.match(rest) and titled and (
                 _ON_SPOTIFY.search(t, m.start(1)) or _MAIS_TITLE_ARTIST.match(rest)):
             return _play(orig, t, m.start(1))
 
@@ -256,7 +259,7 @@ def parse(text: str, settings: Settings) -> Intent | None:
 
 def _play(orig: str, folded: str, start: int) -> Intent:
     """Requete Spotify depuis `start`, sans article en tete ("mets du Daft Punk")."""
-    if (a := _ARTICLE.match(folded, start)) and folded[a.end():].strip():
+    if (a := _TITLE_WORD.match(folded, start) or _ARTICLE.match(folded, start)) and folded[a.end():].strip():
         start = a.end()
     end = len(folded)
     if (s := _ON_SPOTIFY.search(folded, start)) and s.start() > start:

@@ -873,3 +873,38 @@ async def test_control_confirmations(client, action, args, speak):
 @pytest.mark.parametrize("action", ["spotify.next", "spotify.previous"])
 async def test_next_previous_stay_quiet(client, action):
     assert (await run(client, action)).speak is None
+
+
+# --- "titre de artiste" : titre traduit ou translittere (journal du 9 decembre) ---
+
+ACTRISA = {"name": "Актриса", "uri": "spotify:track:aktrisa",
+           "artists": [{"name": "Icegergert", "uri": "spotify:artist:ice"}]}
+
+
+async def test_translated_title_of_liked_artist_plays_the_cyrillic_track(client):
+    client.current_user_saved_tracks.return_value = _liked(ACTRISA)
+    client.search.return_value = _search(tracks=[_item("Actrice", "spotify:track:fr")])
+    out = await run(client, "spotify.play", query="Actrice de Ice Gergert")
+    assert out.ok
+    client.start_playback.assert_called_once_with(uris=["spotify:track:aktrisa"])
+    assert out.speak == "Voici Актриса de Icegergert."
+
+
+async def test_title_of_catalogue_artist_is_searched_among_its_tracks(client):
+    def search(q, type, limit):
+        if type == "artist":
+            return _search(artists=[_item("Icegergert", "spotify:artist:ice")])
+        if q.startswith("artist:"):
+            return _search(tracks=[ACTRISA])
+        return _search(tracks=[_item("Actrice", "spotify:track:fr")])
+    client.search.side_effect = search
+    await run(client, "spotify.play", query="Actrice de Ice Girl Gert")
+    client.start_playback.assert_called_once_with(uris=["spotify:track:aktrisa"])
+
+
+async def test_unknown_title_of_artist_falls_back_to_usual_search(client):
+    client.current_user_saved_tracks.return_value = _liked(ACTRISA)
+    client.search.return_value = _search(tracks=[_item("Alors on danse", "spotify:track:1")])
+    await run(client, "spotify.play", query="Bonbon de Icegergert")
+    client.start_playback.assert_called_once()
+    assert client.start_playback.call_args.kwargs != {"uris": ["spotify:track:aktrisa"]}

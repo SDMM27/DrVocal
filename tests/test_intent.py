@@ -352,3 +352,17 @@ def test_voice_and_mode_rules(text, action, args, settings):
 ])
 def test_looks_like_command(text, expected):
     assert looks_like_command(text) is expected
+
+
+# "mets" entendu "mais", suivi de "le titre ..." (journal du 9 decembre, titre russe).
+@pytest.mark.parametrize("text,query", [
+    ("Mets le titre Actrice de Icegergert", "Actrice de Icegergert"),
+    ("mais le titre actrice de Ice Girl Gert sur Spotify", "actrice de Ice Girl Gert"),
+    ("Mets la chanson Get Lucky", "Get Lucky"),
+])
+def test_title_word_is_not_part_of_the_query(text, query, settings):
+    assert parse(text, settings) == Intent("spotify.play", {"query": query})
+
+
+def test_mais_le_prix_stays_conversation(settings):
+    assert parse("mais le prix de la baguette a encore monte", settings) is None

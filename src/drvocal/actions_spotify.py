@@ -6,6 +6,7 @@ import difflib
 import json
 import logging
 import os
+import re
 import socket
 import threading
 import time
@@ -463,6 +464,66 @@ def _close_name(items: list[dict | None], query: str) -> dict | None:
     return best
 
 
+# Prononciation plutot qu'orthographe : "Actrice" dit a voix haute doit retrouver "Актриса" (aktrisa).
+_SOUNDS = (("ck", "k"), ("qu", "k"), ("q", "k"), ("ph", "f"), ("ss", "s"), ("y", "i"))
+_SOFT_C = re.compile(r"c(?=[eiy])")
+TITLE_SIMILARITY = 0.75  # parmi les titres d'un seul artiste : peu de candidats, le titre peut etre traduit
+_TITLE_OF_ARTIST = re.compile(r"^(.+?)\s+(?:de|du)\s+(.+)$", re.IGNORECASE)
+
+
+@lru_cache(maxsize=4096)
+def _sound(text: str) -> str:
+    """Cle phonetique : lettres latines, c doux -> s, c dur -> k, voyelle finale muette retiree."""
+    s = _SOFT_C.sub("s", _letters(text))
+    for old, new in _SOUNDS:
+        s = s.replace(old, new)
+    s = s.replace("c", "k")
+    return s[:-1] if len(s) > 3 and s[-1] in "ae" else s
+
+
+def _artist_tracks(client: spotipy.Spotify, entries: list[tuple[str, str]], artist: str) -> list[tuple[str, str]]:
+    """(titre, uri) des morceaux de l'artiste : bibliotheque ("artiste titre") puis catalogue."""
+    prefix = _letters(artist)
+    found: dict[str, str] = {}
+    for name, uri in entries:
+        if uri.startswith("spotify:track:") and name.casefold().startswith(artist.casefold() + " "):
+            found.setdefault(uri, name[len(artist) + 1:])
+    res = client.search(q=f'artist:"{artist}"', type="track", limit=SEARCH_LIMIT)
+    for t in (res.get("tracks") or {}).get("items") or []:
+        if t and t.get("uri") and t.get("name") and any(
+                _letters(a.get("name", "")) == prefix for a in t.get("artists") or [] if a):
+            found.setdefault(t["uri"], t["name"])
+    return [(title, uri) for uri, title in found.items()]
+
+
+def _title_of_artist(client: spotipy.Spotify, query: str, entries: list[tuple[str, str]],
+                     strong: frozenset[str] | None) -> tuple[str, str] | None:
+    """ "Actrice de Icegergert" : l'artiste d'abord, puis le titre le plus proche parmi ses morceaux.
+
+    Rend (libelle, uri du titre) ; None si la requete n'a pas cette forme ou si rien n'est assez proche.
+    """
+    if not (m := _TITLE_OF_ARTIST.match(query.strip())):
+        return None
+    title, wanted = m.group(1), m.group(2)
+    artists = [(n, u) for n, u in entries if u.startswith("spotify:artist:")]
+    artist = None
+    if uri := _library_match(artists, wanted, ARTIST_SIMILARITY, strong):
+        artist = _entry_name(artists, uri)
+    else:
+        res = client.search(q=wanted, type="artist", limit=SEARCH_LIMIT)
+        if hit := _close_artist((res.get("artists") or {}).get("items") or [], wanted):
+            artist = hit.get("name")
+    if not artist:
+        return None
+    target = _sound(title)
+    best, best_ratio = None, TITLE_SIMILARITY
+    for name, uri in _artist_tracks(client, entries, artist):
+        ratio = difflib.SequenceMatcher(None, _sound(name), target).ratio()
+        if ratio >= best_ratio:
+            best, best_ratio = (f"{name} de {artist}", uri), ratio
+    return best
+
+
 def _play_playlist(client: spotipy.Spotify, query: str, start: Callable[..., Outcome],
                    library: Library | None, mine: bool = False) -> Outcome:
     """ "ma playlist X" : bibliotheque et alias seulement ; "la playlist X" : puis le catalogue, si le nom est proche."""
@@ -501,6 +562,9 @@ def _play_query(client: spotipy.Spotify, query: str, launch: Callable[[], None] 
     for kind in ("artists", "albums", "playlists"):
         if hit := _name_matches(items[kind], query):
             return start(hit.get("name"), context_uri=hit["uri"])
+    # Avant la ressemblance approximative : "Actrice de Ice Gergert" y capterait l'artiste seul.
+    if found := _title_of_artist(client, query, entries, strong):
+        return start(found[0], uris=[found[1]])
     if uri := _library_match(entries, query, strong=strong):
         return _play_uri(start, uri, _entry_name(entries, uri))
     if hit := _close_artist(items["artists"], query):
