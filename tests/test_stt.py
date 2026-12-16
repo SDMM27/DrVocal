@@ -84,6 +84,40 @@ def test_preload_loads_once_even_when_racing_a_transcription(monkeypatch):
     assert len(built) == 1
 
 
+def fake_whisper(monkeypatch, fail_on_cuda: bool):
+    import faster_whisper
+
+    built = []
+
+    class FakeModel:
+        def __init__(self, name, device, compute_type):
+            built.append((device, compute_type))
+            self.device = device
+
+        def transcribe(self, samples, **kwargs):
+            if fail_on_cuda and self.device == "cuda":
+                raise RuntimeError("Library cublas64_12.dll is not found or cannot be loaded")
+            return [], None
+
+    monkeypatch.setattr(faster_whisper, "WhisperModel", FakeModel)
+    return built
+
+
+def test_cuda_uses_int8_float16_and_warms_up_at_preload(monkeypatch):
+    built = fake_whisper(monkeypatch, fail_on_cuda=False)
+    t = Transcriber("small", "cuda")
+    t.preload()
+    assert built == [("cuda", "int8_float16")]
+
+
+def test_cuda_failure_falls_back_to_cpu(monkeypatch):
+    built = fake_whisper(monkeypatch, fail_on_cuda=True)
+    t = Transcriber("small", "cuda")
+    t.preload()
+    assert built == [("cuda", "int8_float16"), ("cpu", "int8")]
+    assert t.transcribe(np.zeros(1600, dtype=np.int16)) == ""
+
+
 @pytest.mark.slow
 def test_transcribes_french_fixture():
     t = Transcriber("small", "cpu")

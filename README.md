@@ -37,6 +37,8 @@ uv sync
 
 Pour le bot Discord (facultatif) : `uv sync --extra discord`.
 
+Pour transcrire sur une carte NVIDIA (environ six fois plus rapide) : `uv sync --extra gpu`, puis `stt_device = "cuda"` dans `config.toml`. Plusieurs extras se cumulent : `uv sync --extra gpu --extra discord`.
+
 Vérifications de développement (lancées aussi par la CI) : `uv run ruff check .`, `uv run pyright`, `uv run pytest -m "not slow"`.
 
 ### Discuter avec Dr Vocal
