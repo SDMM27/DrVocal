@@ -332,7 +332,9 @@ def _register_optional(catalogue, settings: Settings, ears, speaker, background:
     Renvoie la bibliotheque Spotify (ou None) pour le vocabulaire de transcription.
     """
     library = None
-    if settings.spotify_client_id:
+    if settings.spotify_client_id and not store.get("spotify_token"):
+        log.info("Spotify non connecte (Reglages > Spotify)")  # sans jeton, spotipy ouvrirait le navigateur a chaque lancement
+    elif settings.spotify_client_id:
         try:
             from drvocal.actions_spotify import SecretStoreCacheHandler, build_client, register_spotify
             from drvocal.spotify_aliases import Aliases

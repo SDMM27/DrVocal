@@ -57,7 +57,7 @@ def _page_with_hash() -> str:
 
 # --- config.toml ----------------------------------------------------------------------------------------
 
-_TABLE_HEADER = re.compile(r"^\s*\[")
+_TABLE_HEADER = re.compile(r"^\s*\[\[?\s*[A-Za-z0-9_\-\"'. ]+\]\]?\s*(#.*)?$")  # [table] ou [[tableau]], pas une ligne de liste
 
 
 def toml_string(value: str) -> str:
@@ -482,7 +482,8 @@ class _Bridge:
                 effective = own or DEFAULT_SPOTIFY_CLIENT_ID
                 if not effective:
                     return {"ok": False, "error": "Renseigne le Client ID de ta propre app Spotify."}
-                previous = self._store.get("spotify_client_id") or DEFAULT_SPOTIFY_CLIENT_ID
+                current = self._load_settings()  # meme ordre que Dr Vocal : coffre, config.toml, app par defaut
+                previous = current.spotify_client_id if current is not None else DEFAULT_SPOTIFY_CLIENT_ID
                 if own:
                     self._store.set("spotify_client_id", own)
                 else:

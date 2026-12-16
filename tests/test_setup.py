@@ -278,3 +278,10 @@ def test_command_targets_the_setup_module():
     cmd, _ = setup._command(False)
     assert cmd[1:] == ["-m", "drvocal.setup"]
     assert setup._command(True)[0][-1] == "--settings"
+
+
+def test_set_top_level_ignores_list_lines_starting_with_bracket():
+    text = 'wake_phrases = [\n  ["a"],\n]\n\n[discord]\nowner_id = 0\n'
+    out = setup.set_top_level(text, {"wake_mode": "key"})
+    assert out.index('wake_mode = "key"') < out.index("[discord]")
+    assert tomllib.loads(out)["wake_mode"] == "key"

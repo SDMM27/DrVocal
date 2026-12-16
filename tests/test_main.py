@@ -287,3 +287,17 @@ def test_main_skips_setup_once_done(tmp_path, monkeypatch):
     calls = []
     assert _main_stopped_at_config(tmp_path, monkeypatch, lambda: calls.append(1)) == 1
     assert calls == []
+
+
+def test_spotify_not_registered_without_token(tmp_path, monkeypatch):
+    """Sans jeton, spotipy ouvrirait le navigateur a chaque lancement : Spotify reste desactive."""
+    import drvocal.actions_spotify as spotify
+    from drvocal.__main__ import _register_optional
+
+    def boom(*args, **kwargs):
+        raise AssertionError("Spotify ne doit pas etre construit sans jeton")
+
+    monkeypatch.setattr(spotify, "build_client", boom)
+    settings = load_config(tmp_path, store=SecretStore(tmp_path / "secrets"))
+    assert settings.spotify_client_id  # app par defaut
+    assert _register_optional(None, settings, None, None, set(), SecretStore(tmp_path / "secrets")) is None
