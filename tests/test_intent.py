@@ -9,6 +9,13 @@ from drvocal.intent import Intent, looks_like_command, parse
 @pytest.mark.parametrize("text,action,args", [
     ("mets daft punk", "spotify.play", {"query": "daft punk"}),
     ("pause", "spotify.pause", {}),
+    ("mets pause", "spotify.pause", {}),
+    ("Mets la pause.", "spotify.pause", {}),
+    ("Mes poses de la musique", "spotify.pause", {}),  # pause et pose sont homophones
+    ("me pose", "spotify.pause", {}),
+    ("MEPOS", "spotify.pause", {}),
+    ("pause la musique", "spotify.pause", {}),
+    ("mets en pose", "spotify.pause", {}),
     ("reprends la musique", "spotify.resume", {}),
     ("musique suivante", "spotify.next", {}),
     ("musique précédente", "spotify.previous", {}),
