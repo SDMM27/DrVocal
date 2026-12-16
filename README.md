@@ -355,7 +355,7 @@ foreach ($v in "siwis-medium", "siwis-low", "gilles-low", "upmc-medium", "mls-me
 ### 2. Enregistrer sa voix
 
 ```powershell
-uv run python tools/record_voice.py --takes 80
+uv run python tools/record_voice.py
 ```
 
 Chaque phrase s'affiche : dis-la avant la fin de la barre de progression. 150 prises de « dis bolek » (valeur par défaut, une quinzaine de minutes), puis 5 prises de chacune des phrases proches qui ne doivent pas réveiller (« dis », « bolek » seul, « dis donc », « le bol », « beau lac », discussion de jeu ordinaire...). Ctrl+C arrête, et relancer reprend où tu t'étais arrêté. Les prises muettes ou saturées sont refusées et refaites. Tout reste dans `data/voice/` (`wake/<phrase>/NNN.wav` et `negative/<phrase>/NNN.wav`), ignoré par git ; rien ne quitte le PC.
@@ -364,6 +364,12 @@ Contrôler les prises sans évaluer :
 
 ```powershell
 uv run python tools/eval_voice.py --check
+```
+
+Écarter les prises où la phrase ne s'entend pas (dite trop tard, trop bas ou couverte par le fond) : Whisper transcrit chaque prise et celles où il ne retrouve pas la phrase sont listées dans `data/voice/wake/<phrase>/rejected.txt`, que l'entraînement et l'évaluation ignorent. Sans cette étape, une prise vide compte comme un réveil et dégrade nettement le modèle (mesure du 2026-12-16 : 41 prises sur 150).
+
+```powershell
+uv run python tools/verify_takes.py "dis bolek"
 ```
 
 ### 3. Entraîner

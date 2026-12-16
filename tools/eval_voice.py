@@ -187,7 +187,11 @@ def main() -> None:
     lo, hi = SPLITS[args.split]
     clips: list[Clip] = []
     for s in args.phrases:
+        rejected = train_wake.rejected_takes(VOICE / "wake" / s)
         for p in train_wake.list_takes(VOICE / "wake" / s, hi, lo):
+            if p.name in rejected:
+                print(f"ecartee (rejected.txt) : {s}/{p.name}")
+                continue
             audio = train_wake.read_wav(p)
             if train_wake.is_unusable(train_wake.take_stats(audio)):
                 print(f"ecartee : {s}/{p.name}")

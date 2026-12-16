@@ -227,3 +227,23 @@ Whisper `small` sur la carte graphique (vocabulaire « bolek ») transcrit les f
 | + r lu comme l, une lettre de plus toleree | 77/80 (restent « Beek », « Bolet », vide) | 0/212 | 0,23-0,35 s |
 
 Aucune hallucination de « bolek » sur les faux reveils malgre le vocabulaire : le filtre est fiable, c'est le detecteur qui rate des reveils. Seuils tres bas du detecteur (meme modele, meme decoupage) : 0,01 donne 10/12 en validation (55 faux reveils sur 114) et 10/12 en test (5 sur 15), 0,03 donne 10/12 et 7/12.
+
+## "dis bolek" et fin de phrase des prises reelles, 2026-12-16
+
+Source : 150 prises de « dis bolek » (`data/voice/wake/dis_bolek`), `tools/train_wake.py "dis bolek" --recordings data/voice/wake/dis_bolek --holdout 56-79 --negative-recordings data/voice/negative --exclude-negatives dis_donc beau_lac on_a_gagne --out models/wake_voice`, puis `tools/eval_voice.py` (dossier contenant ce seul modele). Validation 056-067, test 068-079.
+
+Deux defauts trouves dans la chaine d'entrainement :
+- **Prises inaudibles** : 41 prises sur 150 ne contiennent pas la phrase selon Whisper (vides, ou « c'est bien c'est bien… » halluciné sur un murmure). Elles comptaient comme des reveils. `tools/verify_takes.py` les liste dans `rejected.txt`, ignore a l'entrainement et a l'evaluation (3 en validation, 4 en test).
+- **Fin de phrase mal placee** : `trim` coupait le silence sous 2 % du pic, mais le souffle du micro le depasse presque toujours. Sur toutes les prises (« bolek » comme « dis bolek »), la fin retenue etait ~2,5 s (fin du clip) au lieu de ~1,7 s (Silero VAD). L'etiquette positive tombait ~0,8 s apres la phrase, et la fenetre de 16 embeddings (~1,3 s) voyait mal la phrase, surtout son debut. Les prises reelles sont maintenant coupees sur la parole detectee (`trim_speech`). Ce defaut touchait aussi les modeles precedents (`salut doc vocal`, `bolek`).
+
+| Modele | Prises d'entrainement detectees (0,5) | Validation (0,5) | Faux reveils validation (114 synthetiques) |
+|---|---|---|---|
+| 150 prises brutes | — | 2/12 | 11 |
+| prises inaudibles ecartees | 3/50 | 0/9 | 14 |
+| + coupe sur la parole | **46/50** | **7/9** | 12 |
+
+Validation du modele final : 8/9 a 0,01-0,1 (18 a 33 faux reveils), 7/9 de 0,3 a 0,9 (15 a 7). Seuil choisi : 0,5 (rater peu de reveils ; `wake_verify` filtre les faux).
+
+Test, prises tenues a part, lu une fois : **8/8 detections, 0 faux reveil sur 15 negatifs reels** (`dis_donc`, `beau_lac`, `on_a_gagne`) aux seuils 0,1, 0,5 et 0,9.
+
+Verification Whisper (vocabulaire « dis bolek », la fin « bolek » suffit) : 109/150 prises acceptees, soit exactement les prises audibles ; 0/212 vrais faux reveils acceptes.
