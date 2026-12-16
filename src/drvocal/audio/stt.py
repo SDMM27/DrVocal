@@ -24,7 +24,7 @@ def add_cuda_libraries() -> None:
     suffit pas, il faut le PATH. Sans l'extra, ne fait rien (le repli sur processeur s'en charge).
     """
     try:
-        import nvidia  # paquet d'espace de noms installe par les roues nvidia-*
+        import nvidia  # pyright: ignore[reportMissingImports]  # extra gpu, absent en CI
     except ImportError:
         return
     current = os.environ.get("PATH", "").split(os.pathsep)
