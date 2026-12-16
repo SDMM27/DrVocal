@@ -55,21 +55,33 @@ def _fold(text: str) -> str:
     return "".join(c for c in decomposed if not unicodedata.combining(c))
 
 
+def _sound(word: str) -> str:
+    """Cle phonetique grossiere d'un mot replie : « Bolèque », « Boleck », « Bollec » donnent « bolek »."""
+    word = re.sub(r"que$", "k", word)
+    word = re.sub(r"(ck|c|q)$", "k", word)
+    return re.sub(r"(.)\1", r"\1", word)
+
+
 def after_wake_phrase(text: str, phrases: Sequence[str]) -> str | None:
     """Ce qui suit la derniere phrase de reveil dans `text`, ou None s'il n'y en a pas.
 
-    Tolerant aux variantes de Whisper (« Salut Docteur Vocal ») : une occurrence est le premier mot
-    de la phrase suivi, au plus `len(mots)` mots plus loin, d'un mot commencant par son dernier mot.
+    Tolerant aux variantes de Whisper (« Salut Docteur Vocal », « Bolèque ») : les mots sont compares
+    par leur cle phonetique. Une phrase d'un seul mot est ce mot ; sinon une occurrence est le premier
+    mot de la phrase suivi, au plus `len(mots)` mots plus loin, d'un mot commencant par son dernier mot.
     Le reste est pris dans le texte d'origine, sans ponctuation ni espaces en tete.
     """
-    words = [(_fold(m.group()), m.end()) for m in re.finditer(r"\w+", text)]
+    words = [(_sound(_fold(m.group())), m.end()) for m in re.finditer(r"\w+", text)]
     end: int | None = None
     for phrase in phrases:
-        parts = _fold(phrase).split()
+        parts = [_sound(w) for w in _fold(phrase).split()]
         if not parts:
             continue
-        for i, (word, _) in enumerate(words):
+        for i, (word, word_end) in enumerate(words):
             if word != parts[0]:
+                continue
+            if len(parts) == 1:
+                if end is None or word_end > end:
+                    end = word_end
                 continue
             for j in range(i + 1, min(i + len(parts) + 1, len(words))):
                 if words[j][0].startswith(parts[-1]):

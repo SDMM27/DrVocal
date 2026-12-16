@@ -7,7 +7,7 @@ from drvocal.secrets_store import SecretStore
 from drvocal.storage import documents_dir
 from drvocal.voices import ONLINE_VOICES, fold
 
-DEFAULT_WAKE_PHRASES = ["salut doc vocal"]
+DEFAULT_WAKE_PHRASES = ["bolek"]
 SCHEMA_VERSION = 1
 
 

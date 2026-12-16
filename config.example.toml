@@ -10,7 +10,7 @@ schema_version = 1
 simulated_hotkeys_enabled = false
 
 # Phrases d'activation (minuscules).
-wake_phrases = ["salut doc vocal"]
+wake_phrases = ["bolek"]
 
 # Mode de reveil : "key" (touche ou bouton a maintenir pour parler, defaut tant que le modele
 # vocal n'est pas valide) ou "voice" (mot de reveil). Autre valeur : erreur.

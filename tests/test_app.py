@@ -235,6 +235,29 @@ def test_after_wake_phrase_keeps_what_follows_the_last_occurrence():
     assert after_wake_phrase("salut doc vocal mets salut docteur vocal pause", PHRASES) == "pause"
 
 
+@pytest.mark.parametrize(("text", "expected"), [
+    ("Bolek, pause.", "pause."),
+    ("Bolèque mets pause", "mets pause"),
+    ("boleck", ""),
+    ("Bollec, monte le son", "monte le son"),
+    ("bolek mets du jazz bolek pause", "pause"),
+    ("le bol est vide", None),
+    ("un bloc de texte", None),
+])
+def test_after_single_word_wake_phrase(text, expected):
+    assert after_wake_phrase(text, ["bolek"]) == expected
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("Bolek.", True),
+    ("Bolèque !", True),
+    ("Boulogne", False),
+    ("un bol et un bloc", False),
+])
+def test_single_word_wake_phrase_heard(text, expected):
+    assert wake_phrase_heard(text, ["bolek"]) is expected
+
+
 async def _midsentence_wake(texts, script):
     heard: list[int] = []
     answers = iter(texts)
