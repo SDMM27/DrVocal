@@ -422,6 +422,9 @@ def build_dataset(
                 feats = ext(scene)
                 y, w = frame_labels(len(feats), phrase_end)
                 fx.append(feats), fy.append(y), fw.append(w)
+            if not fx:  # ex. aucune sous-phrase pour un mot de reveil d'un seul mot
+                print(f"etape {name} : vide, ignoree", flush=True)
+                continue
             sx, sy, sw = np.concatenate(fx), np.concatenate(fy), np.concatenate(fw)
             if name not in uncached:
                 np.savez(part, X=sx, Y=sy, W=sw)
