@@ -2,7 +2,7 @@
 
     uv run python tools/eval_voice.py --check
     uv run python tools/eval_voice.py --split val --synthetic-negatives
-    uv run python tools/eval_voice.py --split test --negatives message_vocal le_doc_est_la salut_les_gars on_a_gagne
+    uv run python tools/eval_voice.py --split test --negatives le_bol beau_lac on_a_gagne
 
 Les modeles du dossier tournent ensemble dans le vrai `WakeDetector` (openwakeword.Model
 charge comme a l'execution). Chaque WAV est diffuse trame par trame (80 ms) avec
@@ -124,7 +124,7 @@ def synthetic_negatives(work: Path) -> list[tuple[str, np.ndarray]]:
     """Negatifs synthetiques (voix et phrases d'evaluation, jamais entraines)."""
     synth = train_wake.Synth(work / "cache")
     sentences = [s.strip() for s in train_wake.EVAL_SENTENCES.read_text(encoding="utf-8").splitlines() if s.strip()]
-    sentences += ["docteur", "salut", "salut doc", "doc", "vocal", "salut docteur", "message vocal"]
+    sentences += ["bol", "bloc", "le bol", "beau lac", "Boulogne", "pollock", "bobo"]
     out = []
     for k, (voice, spk) in enumerate(train_wake.EVAL_VOICES):
         for text in sentences:
@@ -170,7 +170,7 @@ def print_report(res: dict, n_models: int) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--models", type=Path, default=ROOT / "models" / "wake_voice")
-    ap.add_argument("--phrases", nargs="*", default=["salut_doc_vocal"])
+    ap.add_argument("--phrases", nargs="*", default=["bolek"])
     ap.add_argument("--split", choices=list(SPLITS), default="val")
     ap.add_argument("--negatives", nargs="*", default=[], help="slugs de data/voice/negative a utiliser")
     ap.add_argument("--synthetic-negatives", action="store_true")

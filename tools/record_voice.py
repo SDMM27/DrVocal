@@ -21,13 +21,12 @@ SAMPLE_RATE = 16000
 TAKE_S = 2.5
 PAUSE_S = 0.5
 
-WAKE_PHRASES = ["salut doc vocal"]
+WAKE_PHRASES = ["bolek"]
 # Phrases proches qui ne doivent pas reveiller : servent a mesurer les faux reveils.
 NEGATIVE_PHRASES = [
-    # pieges : morceaux de la phrase ou mots qui sonnent pareil
-    "salut", "salut doc", "doc", "vocal", "docteur", "salut docteur",
-    "message vocal", "chat vocal", "le doc est la", "salut les gars",
-    "salut mon pote", "bien joue docteur",
+    # pieges : mots qui sonnent pareil
+    "bol", "bloc", "le bol", "beau lac", "Boulogne", "pollock",
+    "bobo", "bonne tek", "au bloc", "Paulo", "Rebecca", "colette",
     # discussion de jeu ordinaire
     "bonjour tout le monde", "passe la balle", "je vais au but",
     "attention derriere toi", "on a gagne",
