@@ -251,6 +251,10 @@ def test_after_single_word_wake_phrase(text, expected):
 @pytest.mark.parametrize("text, expected", [
     ("Bolek.", True),
     ("Bolèque !", True),
+    ("Borek", True),  # Whisper confond r et l sur le mot de reveil
+    ("boleki", True),
+    ("Bolet", False),
+    ("des boléros", False),
     ("Boulogne", False),
     ("un bol et un bloc", False),
 ])

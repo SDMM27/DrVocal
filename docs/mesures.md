@@ -216,3 +216,14 @@ Test, prises tenues a part :
 | 0,9 | 4/12 | 1 (`beau_lac`) |
 
 Verdict : moins bon que "salut doc vocal" (7/12 et 8 faux reveils en validation a 0,9, contre 5/12 et 10), attendu pour un mot de deux syllabes. Seuil choisi par l'utilisateur : 0,5, pour rater moins de reveils ; les faux reveils sont filtres par `wake_verify` (Whisper doit entendre « bolek »). Piste d'amelioration : plus de prises reelles (150 plutot que 80), micro de jeu ou gain plus haut.
+
+## Verification de "bolek" par Whisper, 2026-12-16
+
+Whisper `small` sur la carte graphique (vocabulaire « bolek ») transcrit les fichiers entiers : les 80 prises `data/voice/wake/bolek` et 212 vrais faux reveils (`commands/failures`, `captures`, enregistres avant le changement de mot). Accepte si `wake_phrase_heard(texte, ["bolek"])`.
+
+| Regle | Prises acceptees | Faux reveils acceptes | Duree moyenne |
+|---|---|---|---|
+| cle phonetique seule | 61/80 (15 « Borek ») | 0/212 | 0,35 s |
+| + r lu comme l, une lettre de plus toleree | 77/80 (restent « Beek », « Bolet », vide) | 0/212 | 0,23-0,35 s |
+
+Aucune hallucination de « bolek » sur les faux reveils malgre le vocabulaire : le filtre est fiable, c'est le detecteur qui rate des reveils. Seuils tres bas du detecteur (meme modele, meme decoupage) : 0,01 donne 10/12 en validation (55 faux reveils sur 114) et 10/12 en test (5 sur 15), 0,03 donne 10/12 et 7/12.
