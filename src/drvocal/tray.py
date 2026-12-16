@@ -35,16 +35,28 @@ class Submenu:
 MenuSpec = list[tuple[str, Callable[[], None]] | Check | Submenu | None]
 
 
-def make_icon_image() -> Image.Image:
-    """Disque bleu a liseré blanc avec un micro blanc : lisible sur barre sombre comme claire."""
-    image = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
+def make_icon_image(size: int = SIZE) -> Image.Image:
+    """Disque bleu a liseré blanc avec un micro blanc : lisible sur barre sombre comme claire.
+
+    Dessine sur une grille de 64 px mise a l'echelle de `size` (icone du bureau : 256 px).
+    """
+    k = size / SIZE
+
+    def box(*values: float) -> tuple[float, ...]:
+        return tuple(v * k for v in values)
+
+    def width(value: int) -> int:
+        return max(1, round(value * k))
+
+    image = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     draw = ImageDraw.Draw(image)
-    draw.ellipse((2, 2, SIZE - 3, SIZE - 3), fill=(30, 100, 200, 255), outline=(255, 255, 255, 255), width=3)
+    draw.ellipse(box(2, 2, SIZE - 3, SIZE - 3), fill=(30, 100, 200, 255), outline=(255, 255, 255, 255),
+                 width=width(3))
     white = (255, 255, 255, 255)
-    draw.rounded_rectangle((25, 13, 39, 36), radius=7, fill=white)  # capsule du micro
-    draw.arc((19, 24, 45, 44), start=0, end=180, fill=white, width=3)  # arceau
-    draw.line((32, 44, 32, 51), fill=white, width=3)  # pied
-    draw.line((25, 51, 39, 51), fill=white, width=3)  # socle
+    draw.rounded_rectangle(box(25, 13, 39, 36), radius=7 * k, fill=white)  # capsule du micro
+    draw.arc(box(19, 24, 45, 44), start=0, end=180, fill=white, width=width(3))  # arceau
+    draw.line(box(32, 44, 32, 51), fill=white, width=width(3))  # pied
+    draw.line(box(25, 51, 39, 51), fill=white, width=width(3))  # socle
     return image
 
 

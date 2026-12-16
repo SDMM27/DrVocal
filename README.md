@@ -203,6 +203,15 @@ Mettre `simulated_hotkeys_enabled = true` fait envoyer ces combinaisons (déjà 
 uv run python -m drvocal
 ```
 
+Pour le lancer d'un double-clic, comme une application, créer le raccourci « Dr Vocal » sur le bureau (icône micro, sans console) :
+
+```powershell
+uv run python tools/install_app_shortcut.py
+uv run python tools/install_app_shortcut.py --remove   # retire le raccourci
+```
+
+Le raccourci lance `.venv\Scripts\pythonw.exe -m drvocal` (faire `uv sync` avant) ; un deuxième lancement est refusé tant que Dr Vocal tourne. Pour l'épingler à la barre des tâches : clic droit sur le raccourci, « Afficher d'autres options », « Épingler à la barre des tâches ». L'icône est générée dans `data\drvocal.ico`.
+
 Aucune fenêtre de console n'est nécessaire une fois lancé. Le journal est dans `%LOCALAPPDATA%\DrVocal\drvocal.log` (rotation 1 Mo, 3 sauvegardes). Les transcriptions n'y sont écrites qu'en niveau DEBUG : `$env:DRVOCAL_LOG_LEVEL = "DEBUG"` avant le lancement. Ctrl+C arrête l'assistant.
 
 Les composants optionnels s'activent ainsi ; un échec au démarrage est journalisé et ignoré, le reste continue :
