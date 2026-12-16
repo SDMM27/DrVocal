@@ -1,6 +1,8 @@
 import io
 import wave
 
+import numpy as np
+
 from drvocal.audio.sounds import SOUND_NAMES, SoundPlayer, default_sounds
 
 
@@ -13,7 +15,17 @@ def test_default_sounds_are_short_valid_wavs():
     sounds = default_sounds()
     assert set(sounds) == set(SOUND_NAMES)
     for data in sounds.values():
-        assert 0 < duration_ms(data) < 200
+        assert 0 < duration_ms(data) < 400
+    # le reveil precede la capture : sa resonance ne doit pas deborder sur la commande
+    assert duration_ms(sounds["wake"]) <= 260
+
+
+def test_default_sounds_start_and_end_silent_without_clipping():
+    for data in default_sounds().values():
+        with wave.open(io.BytesIO(data)) as w:
+            pcm = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16)
+        assert abs(int(pcm[0])) < 300 and abs(int(pcm[-1])) < 300
+        assert np.max(np.abs(pcm)) < 32767
 
 
 def test_play_sends_named_sound():

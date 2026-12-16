@@ -120,6 +120,6 @@ general = 123456789012345678
 [discord.members]
 alex = 123456789012345678
 
-# Sons personnalises (WAV), facultatif : wake, success, failure, done. Sinon bips integres.
+# Sons personnalises (WAV), facultatif : wake, success, failure, done. Sinon notes de marimba integrees.
 # [sounds]
 # wake = "C:/Users/moi/sons/wake.wav"
