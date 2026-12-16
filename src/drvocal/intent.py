@@ -53,7 +53,10 @@ _SIMPLE_RULES = [
     ("mode.speak", _rx(r"^(?:reparle|tu peux (?:re)?parler|mode parole|parle~moi|(?:quitte|sors du) (?:le )?mode silencieux)$")),
     ("discord.deafen_self", _rx(r"^(?:mets~moi en sourdine|mets~moi sourd)$")),
     ("discord.mute_self", _rx(r"^(?:(?:coupe|mute|desactive) (?:mon|le) micro|(?:coupe|mute)~moi)$")),
-    ("spotify.pause", _rx(r"^(?:pause|mets (?:la musique )?en pause|arrete la musique)$")),
+    # "pause" et "pose" se prononcent pareil : Whisper ecrit "mes poses", "me pose", "MEPOS" pour "mets pause".
+    ("spotify.pause", _rx(r"^(?:pause|mets (?:la musique )?en (?:pause|pose)|arrete la musique|pause la musique"
+                          r"|(?:mets|met|mes|me) (?:la |une )?(?:pause|pose|poses)(?: (?:a |de |sur )?la musique)?"
+                          r"|mepose?|mepause)$")),
     # DJ de Spotify ; "di-jay", "didjay" : transcriptions possibles de "DJ".
     ("spotify.dj", _rx(r"^(?:je )?(?:(?:lance|mets|joue|demarre|active|ouvre) )?(?:le |mon )?(?:dj|di~jay|didjay)"
                        r"(?: (?:sur|de|dans) spotify)?$")),
