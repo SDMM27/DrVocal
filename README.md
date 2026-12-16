@@ -129,7 +129,7 @@ Tous les réglages sont dans `config.toml` (modèle : `config.example.toml`). Un
 [synonyms]
 "balance la suivante" = "musique suivante"   # phrase dite -> phrase canonique (énoncé entier)
 
-[sounds]   # facultatif : WAV personnalisés, sinon bips intégrés
+[sounds]   # facultatif : WAV personnalisés, sinon sons de marimba intégrés
 wake = "C:/Users/moi/sons/wake.wav"
 ```
 
@@ -239,7 +239,7 @@ Si tu t'es trompé ou que la réponse tarde, redis le mot de réveil (en mode to
 
 ### Sons de retour
 
-Réveil : double bip montant (avec `wake_verify`, environ 2,5 s après la phrase, le temps de la vérifier). Succès : bip aigu. Échec ou commande non comprise : bip descendant. Claude a fini : bip discret. Rien ne se dit à voix haute sauf pour un message Discord à relire.
+Les sons intégrés sont des notes de marimba. Réveil : deux notes montantes (avec `wake_verify`, environ 2,5 s après la phrase, le temps de la vérifier). Succès : une note claire. Échec ou commande non comprise : deux notes descendantes. Claude a fini : une note grave et douce. Rien ne se dit à voix haute sauf pour un message Discord à relire.
 
 ### Commandes reconnues
 

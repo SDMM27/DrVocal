@@ -15,14 +15,35 @@ RATE = 22050
 SOUND_NAMES = ("wake", "success", "failure", "done")
 
 
-def _tone(freq: float, ms: int, volume: float) -> np.ndarray:
+# Partiels d'une lame de marimba : (rapport de frequence, amplitude, amortissement par seconde).
+# Les aigus s'eteignent vite : attaque boisee, puis note ronde.
+_MARIMBA_PARTIALS = ((1.0, 1.0, 16.0), (3.93, 0.22, 45.0), (9.2, 0.06, 90.0))
+
+
+def _mallet(freq: float, ms: int, volume: float) -> np.ndarray:
+    """Note frappee facon marimba : attaque breve, decroissance exponentielle."""
     t = np.arange(int(RATE * ms / 1000)) / RATE
-    wave_ = np.sin(2 * np.pi * freq * t)
-    fade = min(len(t) // 4, int(RATE * 0.015))  # fondu : pas de claquement
+    note = np.zeros(len(t))
+    for ratio, amp, decay in _MARIMBA_PARTIALS:
+        if freq * ratio < RATE / 2:  # pas de repliement au-dela de Nyquist
+            note += amp * np.sin(2 * np.pi * freq * ratio * t) * np.exp(-decay * t)
     envelope = np.ones(len(t))
-    envelope[:fade] = np.linspace(0, 1, fade)
-    envelope[-fade:] = np.linspace(1, 0, fade)
-    return wave_ * envelope * volume
+    attack = int(RATE * 0.002)
+    release = int(RATE * 0.015)  # fin a zero : pas de claquement
+    envelope[:attack] = np.linspace(0, 1, attack)
+    envelope[-release:] = np.linspace(1, 0, release)
+    note *= envelope
+    return note / np.max(np.abs(note)) * volume
+
+
+def _sequence(notes: list[tuple[float, int]], gap_ms: int, volume: float) -> np.ndarray:
+    """Notes qui se chevauchent, chacune lancee gap_ms apres la precedente."""
+    gap = int(RATE * gap_ms / 1000)
+    parts = [_mallet(freq, ms, volume) for freq, ms in notes]
+    out = np.zeros(gap * (len(parts) - 1) + max(len(p) for p in parts))
+    for i, part in enumerate(parts):
+        out[i * gap:i * gap + len(part)] += part
+    return out
 
 
 def _wav(samples: np.ndarray) -> bytes:
@@ -37,12 +58,13 @@ def _wav(samples: np.ndarray) -> bytes:
 
 
 def default_sounds() -> dict[str, bytes]:
-    """Bips courts (< 200 ms), volume modere, en WAV mis en memoire."""
+    """Notes de marimba courtes, volume modere, en WAV mis en memoire.
+    Le reveil reste sous 260 ms : sa resonance ne doit pas deborder sur la commande captee."""
     return {
-        "wake": _wav(np.concatenate([_tone(660, 70, 0.3), _tone(880, 90, 0.3)])),
-        "success": _wav(_tone(1175, 110, 0.25)),
-        "failure": _wav(np.concatenate([_tone(440, 80, 0.3), _tone(294, 100, 0.3)])),
-        "done": _wav(_tone(523, 120, 0.12)),
+        "wake": _wav(_sequence([(659, 170), (880, 180)], 80, 0.3)),
+        "success": _wav(_mallet(1047, 260, 0.28)),
+        "failure": _wav(_sequence([(440, 200), (294, 280)], 110, 0.28)),
+        "done": _wav(_mallet(523, 320, 0.14)),
     }
 
 
