@@ -192,3 +192,27 @@ Banc `small`, faisceau 5, 4 s extraites de `conversation.wav`, RTX 4060, sans je
 | cuda | int8_float16 | 2,1 s | 3,9 s (rodage) | 0,41 a 0,48 s | ~400 Mo |
 
 Meme texte transcrit dans les deux cas. Choix : `stt_device = "cuda"` avec l'extra `gpu` (DLL cuBLAS 12 et cuDNN 9, mises sur le PATH au chargement) ; le rodage se fait au prechargement ; repli sur le processeur si la carte echoue. Non mesure : effet sur les images par seconde en jeu.
+
+## "bolek" sur la vraie voix, 2026-12-16
+
+Source : `tools/train_wake.py "bolek" --recordings data/voice/wake/bolek --max-index 55 --negative-recordings data/voice/negative --exclude-negatives le_bol beau_lac on_a_gagne --out models/wake_voice`, puis `tools/eval_voice.py --models <dossier contenant ce seul modele>`. Meme protocole que "salut doc vocal" (2026-11-03) : entrainement 000-055, validation 056-067 et 114 negatifs synthetiques, test 068-079 et 15 negatifs reels jamais entendus (`le_bol`, `beau_lac`, `on_a_gagne`). Mot d'un seul mot : pas de sous-phrases adverses.
+
+Validation :
+
+| Seuil | Detections | Faux reveils (114 negatifs synthetiques) |
+|---|---|---|
+| 0,3 | 6/12 | 24 |
+| 0,5 | 5/12 | 16 |
+| 0,7 | 5/12 | 13 |
+| 0,9 | 5/12 | 10 |
+
+Test, prises tenues a part :
+
+| Seuil | Detections | Faux reveils (15 negatifs reels) |
+|---|---|---|
+| 0,3 | 6/12 | 2 (`beau_lac`, `le_bol`) |
+| **0,5 (choisi)** | **6/12** | **2** |
+| 0,7 | 4/12 | 2 |
+| 0,9 | 4/12 | 1 (`beau_lac`) |
+
+Verdict : moins bon que "salut doc vocal" (7/12 et 8 faux reveils en validation a 0,9, contre 5/12 et 10), attendu pour un mot de deux syllabes. Seuil choisi par l'utilisateur : 0,5, pour rater moins de reveils ; les faux reveils sont filtres par `wake_verify` (Whisper doit entendre « bolek »). Piste d'amelioration : plus de prises reelles (150 plutot que 80), micro de jeu ou gain plus haut.

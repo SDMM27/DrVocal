@@ -389,7 +389,7 @@ L'évaluation passe par le vrai `WakeDetector` et diffuse chaque WAV trame par t
 uv run python tools/eval_voice.py --split val --synthetic-negatives
 
 # test : une seule lecture, avec le seuil fixé d'avance et des négatifs jamais entendus
-uv run python tools/eval_voice.py --split test --negatives message_vocal le_doc_est_la salut_les_gars on_a_gagne
+uv run python tools/eval_voice.py --split test --negatives le_bol beau_lac on_a_gagne
 ```
 
 Par défaut, les modèles lus sont ceux de `models/wake_voice` et la phrase évaluée est `bolek` (`--models`, `--phrases`). `--thresholds` change les seuils essayés (0,3 ; 0,5 ; 0,7 ; 0,9 par défaut) et `--json FICHIER` enregistre les résultats.
@@ -404,7 +404,7 @@ Copy-Item models/wake_voice/bolek.onnx models/wake/
 
 ```toml
 wake_mode = "voice"
-wake_threshold = 0.9   # le seuil retenu à l'évaluation
+wake_threshold = 0.5   # le seuil retenu à l'évaluation
 ```
 
 Tous les `.onnx` de `models/wake` sont chargés ensemble : retirer ceux d'anciennes phrases.
