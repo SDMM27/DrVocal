@@ -179,3 +179,16 @@ Justesse : 2 reponses sur 6 contenaient une erreur de fait (« l'Argentine a gag
 Commandes : « mets » est transcrit « mais » (2 fois sur 2) et « peux-tu mettre … sur Spotify » n'etait pas reconnu ; ces phrases partaient vers le modele.
 
 Choix de l'utilisateur : cerveau Claude Haiku 5.5 par l'API (rien sur la carte ni le processeur), Ollama reste une option avec un contexte limite a 4 096.
+
+## Whisper sur la carte graphique, 2026-12-16
+
+Journal des commandes (450 commandes) : transcription mediane 2,9 s, 5,2 s pour 10 % d'entre elles (processeur, `small`, int8, faisceau 5), contre 1,4 s pour la reponse. Avec la verification du reveil (~2,3 s), Whisper prend environ 5 s sur les ~7 s d'attente.
+
+Banc `small`, faisceau 5, 4 s extraites de `conversation.wav`, RTX 4060, sans jeu lance :
+
+| Peripherique | Type | Chargement | Premier appel | Appels suivants | Memoire video ajoutee |
+|---|---|---|---|---|---|
+| cpu | int8 | 1,6 s | 2,5 s | 2,5 s | 0 |
+| cuda | int8_float16 | 2,1 s | 3,9 s (rodage) | 0,41 a 0,48 s | ~400 Mo |
+
+Meme texte transcrit dans les deux cas. Choix : `stt_device = "cuda"` avec l'extra `gpu` (DLL cuBLAS 12 et cuDNN 9, mises sur le PATH au chargement) ; le rodage se fait au prechargement ; repli sur le processeur si la carte echoue. Non mesure : effet sur les images par seconde en jeu.

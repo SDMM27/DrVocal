@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import logging
+import os
 import threading
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -13,6 +15,23 @@ BEAM_SIZE = 5
 TOKENS_PER_S = 8  # le francais parle donne ~4 a 5 jetons par seconde : marge x2
 MIN_TOKENS = 24
 MAX_TOKENS = 224  # plafond de Whisper par fenetre de 30 s : 448 jetons, la moitie est le prompt
+
+
+def add_cuda_libraries() -> None:
+    """Met sur le PATH les DLL de l'extra `gpu` (nvidia-cublas-cu12, nvidia-cudnn-cu12).
+
+    ctranslate2 les charge par leur nom a la premiere transcription : os.add_dll_directory ne
+    suffit pas, il faut le PATH. Sans l'extra, ne fait rien (le repli sur processeur s'en charge).
+    """
+    try:
+        import nvidia  # paquet d'espace de noms installe par les roues nvidia-*
+    except ImportError:
+        return
+    current = os.environ.get("PATH", "").split(os.pathsep)
+    dirs = [str(d) for root in nvidia.__path__ for d in sorted(Path(root).glob("*/bin")) if d.is_dir()]
+    missing = [d for d in dirs if d not in current]
+    if missing:
+        os.environ["PATH"] = os.pathsep.join([*missing, *current])
 
 
 def max_new_tokens(samples: int, sample_rate: int = 16000) -> int:
@@ -40,12 +59,29 @@ class Transcriber:
     def _ensure_loaded(self) -> Any:
         with self._load_lock:  # le prechargement peut croiser une premiere transcription
             if self._model is None:
-                from faster_whisper import WhisperModel
-
-                self._model = WhisperModel(
-                    self._model_name, device=self._device, compute_type=self._compute_type
-                )
+                self._model = self._load()
             return self._model
+
+    def _load(self) -> Any:
+        from faster_whisper import WhisperModel
+
+        if self._device.startswith("cuda"):
+            # carte graphique : ~0,4 s au lieu de ~2,5 s pour une commande, ~400 Mo de memoire video
+            # (docs/mesures.md). int8 seul n'existe pas sur la carte : int8_float16.
+            compute_type = "int8_float16" if self._compute_type == "int8" else self._compute_type
+            try:
+                add_cuda_libraries()
+                model = WhisperModel(self._model_name, device=self._device, compute_type=compute_type)
+                # les DLL CUDA ne se chargent qu'au premier encodage, qui prend aussi ~4 s de rodage :
+                # le faire ici (prechargement) plutot que sur la premiere commande.
+                segments, _info = model.transcribe(np.zeros(16000, dtype=np.float32), language="fr", beam_size=1)
+                list(segments)
+                return model
+            except Exception:
+                log.warning("Whisper sur la carte graphique impossible (extra gpu installe ? uv sync --extra gpu), "
+                            "repli sur le processeur", exc_info=True)
+                self._device, self._compute_type = "cpu", "int8"
+        return WhisperModel(self._model_name, device=self._device, compute_type=self._compute_type)
 
     def preload(self) -> None:
         """Charge le modele maintenant (une vingtaine de secondes sur processeur), a appeler hors de la boucle."""
