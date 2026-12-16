@@ -7,6 +7,7 @@ import logging
 import os
 import sys
 import threading
+from collections.abc import Callable
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
@@ -405,7 +406,28 @@ def check(store: SecretStore | None = None) -> int:
     return 0
 
 
-def main(argv: list[str] | None = None) -> int:
+def first_run_setup(prefs_path: Path, launcher: Callable[[], None] | None = None) -> bool:
+    """Premier lancement : ouvre l'assistant et attend sa fermeture. True si on l'a lance.
+
+    Fenetre fermee sans terminer : Dr Vocal demarre quand meme (reglages par defaut) et l'assistant revient
+    au lancement suivant, car `setup_done` reste faux. Un echec d'ouverture est journalise, jamais fatal.
+    """
+    from drvocal.prefs import Prefs
+
+    if Prefs(prefs_path).setup_done:
+        return False
+    if launcher is None:
+        from drvocal.setup import run_setup_and_wait
+
+        launcher = run_setup_and_wait
+    try:
+        launcher()
+    except Exception:
+        log.exception("assistant de configuration impossible a ouvrir")
+    return True
+
+
+def main(argv: list[str] | None = None, setup_launcher: Callable[[], None] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     if "--check" in args:  # ne migre rien et ne touche ni micro ni fenetre
         for stream in (sys.stdout, sys.stderr):
@@ -422,6 +444,7 @@ def main(argv: list[str] | None = None) -> int:
     store = default_store()
     try:
         migrate_from_checkout(store)
+        first_run_setup(config_dir() / "prefs.json", setup_launcher)  # avant la config : l'assistant l'ecrit
         settings = load_config(store=store)
     except ConfigError as exc:
         log.error("configuration invalide : %s", exc)

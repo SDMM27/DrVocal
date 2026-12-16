@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 
+from drvocal.actions_spotify import DEFAULT_SPOTIFY_CLIENT_ID
 from drvocal.config import ConfigError, load_settings, migrate_config
 from drvocal.storage import documents_dir
 
@@ -38,7 +39,7 @@ def test_invalid_toml_raises_config_error(tmp_path):
 def test_scalar_defaults(tmp_path):
     s = load_settings(empty_config(tmp_path))
     assert (s.stt_model, s.stt_device, s.second_screen_index) == ("small", "cpu", 1)
-    assert s.spotify_client_id == "" and s.discord_bot_token == ""
+    assert s.spotify_client_id == DEFAULT_SPOTIFY_CLIENT_ID and s.discord_bot_token == ""
     assert s.projects == {} and s.discord_hotkeys == {}
     assert s.discord_channels == {} and s.discord_members == {}
 
@@ -55,7 +56,7 @@ def test_secrets_are_loaded_from_store(tmp_path):
 
 def test_missing_secrets_are_empty(tmp_path):
     s = load_settings(empty_config(tmp_path), FakeStore())
-    assert s.discord_bot_token == "" and s.spotify_client_id == ""
+    assert s.discord_bot_token == "" and s.spotify_client_id == DEFAULT_SPOTIFY_CLIENT_ID
 
 
 def test_missing_config_with_missing_ok_gives_defaults(tmp_path):

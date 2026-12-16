@@ -113,6 +113,14 @@ def load_settings(config_path: Path, store: SecretStore | None = None, *, missin
 
     from drvocal.audio.push_to_talk import resolve_key  # import tardif : evite un cycle avec actions_hotkeys
 
+    def spotify_client_id() -> str:
+        own = secret("spotify_client_id") or str(data.get("spotify_client_id", ""))
+        if own:
+            return own
+        from drvocal.actions_spotify import DEFAULT_SPOTIFY_CLIENT_ID  # import tardif : spotipy est lourd
+
+        return DEFAULT_SPOTIFY_CLIENT_ID  # app Spotify de Dr Vocal, tant que l'utilisateur n'a pas la sienne
+
     discord = data.get("discord", {})
     try:
         wake_mode = str(data.get("wake_mode", "key")).strip().lower()
@@ -138,7 +146,7 @@ def load_settings(config_path: Path, store: SecretStore | None = None, *, missin
             discord_hotkeys={str(k): str(v) for k, v in discord.get("hotkeys", {}).items()},
             discord_channels={str(k): int(v) for k, v in discord.get("channels", {}).items()},
             discord_members={str(k): int(v) for k, v in discord.get("members", {}).items()},
-            spotify_client_id=secret("spotify_client_id") or str(data.get("spotify_client_id", "")),
+            spotify_client_id=spotify_client_id(),
             discord_bot_token=secret("discord_bot_token"),
             stt_model=str(data.get("stt_model", "small")),
             stt_device=str(data.get("stt_device", "cpu")),
