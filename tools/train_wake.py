@@ -13,8 +13,9 @@ conversion onnx_tf. Ici :
 - `--recordings DIR` ajoute de vrais enregistrements (WAV) de la phrase,
   surponderes (`--real-repeat`) et fortement augmentes. `--max-index N` ne
   garde que les prises NNN.wav <= N, `--holdout A-B` ecarte les prises A a B
-  (reservees a l'evaluation, jamais a l'entrainement) ; les prises quasi muettes sont ecartees. `--negative-recordings
-  DIR` ajoute les negatifs reels (DIR/<slug>/NNN.wav) comme negatifs difficiles,
+  (reservees a l'evaluation, jamais a l'entrainement) ; les prises quasi muettes
+  et celles de DIR/rejected.txt (tools/verify_takes.py) sont ecartees.
+  `--negative-recordings DIR` ajoute les negatifs reels (DIR/<slug>/NNN.wav) comme negatifs difficiles,
   sauf les slugs de `--exclude-negatives` (reserves a l'evaluation) ;
 - les caracteristiques sont celles du moteur (melspectrogramme + embeddings
   openWakeWord), calculees en flux, trame par trame, comme a l'execution ;
@@ -122,8 +123,36 @@ def trim(audio: np.ndarray, margin_ms: int = 40) -> np.ndarray:
     return audio[max(0, idx[0] - m) : idx[-1] + m]
 
 
+def trim_speech(audio: np.ndarray, margin_ms: int = 40) -> np.ndarray:
+    """Coupe une prise reelle autour de la parole (Silero VAD), sinon comme `trim`.
+
+    Le souffle du micro depasse presque toujours 2 % du pic : `trim` laissait la queue de la prise,
+    et l'etiquette « fin de phrase » tombait vers 2,5 s au lieu de ~1,7 s (mesure du 2026-12-16).
+    """
+    from faster_whisper.vad import VadOptions, get_speech_timestamps
+
+    spans = get_speech_timestamps(audio.astype(np.float32) / 32768.0,
+                                  VadOptions(threshold=0.5, min_silence_duration_ms=300, speech_pad_ms=30))
+    if not spans:
+        return trim(audio, margin_ms)
+    m = RATE * margin_ms // 1000
+    return audio[max(0, spans[0]["start"] - m) : spans[-1]["end"] + m]
+
+
 def take_index(path: Path) -> int | None:
     return int(path.stem) if path.stem.isdigit() else None
+
+
+REJECTED = "rejected.txt"
+
+
+def rejected_takes(folder: Path) -> set[str]:
+    """Noms des prises listees dans `folder/rejected.txt` (tools/verify_takes.py) : phrase inaudible."""
+    path = folder / REJECTED
+    if not path.exists():
+        return set()
+    names = (line.split("#")[0].strip() for line in path.read_text(encoding="utf-8").splitlines())
+    return {n for n in names if n}
 
 
 def list_takes(folder: Path, max_index: int | None = None, min_index: int | None = None) -> list[Path]:
@@ -187,9 +216,13 @@ def usable_takes(
 ) -> tuple[list[Path], list[tuple[Path, str]]]:
     """(prises gardees, prises ecartees avec raison) ; les prises de `holdout` (bornes comprises) sont ignorees."""
     keep, dropped = [], []
+    rejected = rejected_takes(folder)
     for p in list_takes(folder, max_index):
         i = take_index(p)
         if holdout is not None and i is not None and holdout[0] <= i <= holdout[1]:
+            continue
+        if p.name in rejected:
+            dropped.append((p, "phrase inaudible (rejected.txt)"))
             continue
         st = take_stats(read_wav(p))
         if is_unusable(st):
@@ -371,7 +404,7 @@ def build_dataset(
         for p, why in dropped:
             print(f"prise ecartee : {p.name} ({why})", flush=True)
         for path in keep:
-            real_pos += [trim(read_wav(path))] * real_repeat  # enregistrements reels : surponderes
+            real_pos += [trim_speech(read_wav(path))] * real_repeat  # enregistrements reels : surponderes
         n_real = len(keep)
     else:
         n_real = 0
@@ -381,7 +414,7 @@ def build_dataset(
             if folder.name in exclude_negatives:
                 continue
             for path in list_takes(folder):
-                real_neg += [trim(read_wav(path))] * real_repeat
+                real_neg += [trim_speech(read_wav(path))] * real_repeat
     print(
         f"positifs : {len(pos_audio)} synthetiques + {n_real} enregistrements reels x{real_repeat}; "
         f"negatifs reels : {len(real_neg) // max(1, real_repeat)} prises",
