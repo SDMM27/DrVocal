@@ -56,7 +56,11 @@ def _fold(text: str) -> str:
 
 
 def _sound(word: str) -> str:
-    """Cle phonetique grossiere d'un mot replie : « Bolèque », « Boleck », « Bollec » donnent « bolek »."""
+    """Cle phonetique grossiere d'un mot replie : « Bolèque », « Boleck », « Bollec », « Borek » donnent « bolek ».
+
+    Whisper confond r et l sur le mot de reveil (« Borek » pour « bolek », mesure du 2026-12-16).
+    """
+    word = word.replace("r", "l")
     word = re.sub(r"que$", "k", word)
     word = re.sub(r"(ck|c|q)$", "k", word)
     return re.sub(r"(.)\1", r"\1", word)
@@ -77,9 +81,10 @@ def after_wake_phrase(text: str, phrases: Sequence[str]) -> str | None:
         if not parts:
             continue
         for i, (word, word_end) in enumerate(words):
-            if word != parts[0]:
+            if word != parts[0] and not (len(parts) == 1 and len(word) <= len(parts[0]) + 1
+                                         and word.startswith(parts[0])):
                 continue
-            if len(parts) == 1:
+            if len(parts) == 1:  # « boleki » : Whisper ajoute parfois une syllabe
                 if end is None or word_end > end:
                     end = word_end
                 continue
