@@ -89,3 +89,10 @@ def test_pystray_menu_builds_checks_and_submenus():
     tom(None)
     assert chosen == ["tom"]
     assert silent.checked is False  # erreur de lecture : decoche, sans exception
+
+
+def test_icon_image_scales_for_the_desktop():
+    image = tray.make_icon_image(256)
+    assert image.size == (256, 256)
+    assert image.getpixel((128, 80))[3] == 255  # capsule du micro opaque
+    assert image.getpixel((0, 0))[3] == 0
