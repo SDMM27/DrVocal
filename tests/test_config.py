@@ -22,7 +22,7 @@ def test_defaults_notes_dir_to_documents_notes(tmp_path):
 
 
 def test_default_wake_phrases(tmp_path):
-    assert load_settings(empty_config(tmp_path)).wake_phrases == ["bolek"]
+    assert load_settings(empty_config(tmp_path)).wake_phrases == ["dis bolek"]
 
 
 def test_project_names_are_normalised(tmp_path):

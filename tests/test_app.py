@@ -262,6 +262,28 @@ def test_single_word_wake_phrase_heard(text, expected):
     assert wake_phrase_heard(text, ["bolek"]) is expected
 
 
+@pytest.mark.parametrize("text, expected", [
+    ("Dis Bolek.", True),
+    ("Dis-Bolek !", True),
+    ("Dit Borek", True),  # premier mot mal transcrit : la fin suffit
+    ("Bolek", True),
+    ("dis donc, tu viens ?", False),
+    ("je te dis que le bol est vide", False),
+])
+def test_two_word_wake_phrase_heard(text, expected):
+    assert wake_phrase_heard(text, ["dis bolek"]) is expected
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("Dis Bolek, mets pause.", "mets pause."),
+    ("Dis-Borek monte le son", "monte le son"),
+    ("dis donc bolek", ""),
+    ("dis-moi tout", None),
+])
+def test_after_two_word_wake_phrase(text, expected):
+    assert after_wake_phrase(text, ["dis bolek"]) == expected
+
+
 async def _midsentence_wake(texts, script):
     heard: list[int] = []
     answers = iter(texts)

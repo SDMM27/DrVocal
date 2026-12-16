@@ -99,12 +99,13 @@ def after_wake_phrase(text: str, phrases: Sequence[str]) -> str | None:
 
 
 def wake_phrase_heard(text: str, phrases: Sequence[str]) -> bool:
-    """Vrai si `text` contient une phrase de reveil, ou ses deux derniers mots (« doc vocal »).
+    """Vrai si `text` contient une phrase de reveil, ou ses mots sans le premier (« doc vocal », « bolek »).
 
-    Whisper rate souvent le premier mot sur la fenetre du reveil (« c'est le doc vocal ») ;
-    les deux derniers mots restent rares en conversation (mesure du 2026-12-04, docs/mesures.md).
+    Whisper rate souvent le premier mot sur la fenetre du reveil (« c'est le doc vocal », « Dit Borek ») ;
+    la fin de la phrase reste rare en conversation (mesures du 2026-12-04 et du 2026-12-16, docs/mesures.md).
+    Le detecteur, entraine sur la phrase entiere, exige deja le premier mot.
     """
-    tails = [" ".join(p.split()[-2:]) for p in phrases if len(p.split()) > 2]
+    tails = [" ".join(p.split()[1:]) for p in phrases if len(p.split()) > 1]
     return after_wake_phrase(text, [*phrases, *tails]) is not None
 
 

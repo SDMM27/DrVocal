@@ -103,10 +103,10 @@ Tous les réglages sont dans `config.toml` (modèle : `config.example.toml`). Un
 |---|---|---|
 | `wake_mode` | `"key"` | `"key"` : tu maintiens une touche ou un bouton pour parler. `"voice"` : mot de réveil. Toute autre valeur est une erreur. |
 | `push_to_talk_key` | `"mouse5"` | Touche ou bouton à maintenir en mode `key` : `mouse3`, `mouse4`, `mouse5`, une lettre ou un chiffre, `F1` à `F24`, `space`, `enter`, `tab`, `esc`, `backspace`, `insert`, `delete`, `home`, `end`, `pageup`, `pagedown`, flèches (`left`, `up`, `right`, `down`). Choisir une touche non utilisée en jeu. |
-| `wake_phrases` | `["bolek"]` | Phrases d'activation, en minuscules. Liste lue par la configuration ; chaque phrase vocale demande son propre modèle `.onnx`. |
+| `wake_phrases` | `["dis bolek"]` | Phrases d'activation, en minuscules. Liste lue par la configuration ; chaque phrase vocale demande son propre modèle `.onnx`. |
 | `wake_models_dir` | `"models/wake"` | Dossier des modèles `*.onnx`, relatif à la racine du projet. Tous les `.onnx` du dossier sont chargés ensemble. Sans modèle, Dr Vocal journalise une erreur et se rabat sur la touche. |
 | `wake_threshold` | `0.9` | Seuil de détection du mot de réveil (voir `docs/mesures.md`). |
-| `wake_verify` | `true` | Transcrit le réveil et exige « bolek » avant le bip : plus de réveil sur la conversation ou le son du PC, mais environ 2,5 s avant le bip. Attendre le bip pour parler. |
+| `wake_verify` | `true` | Transcrit le réveil et exige « dis bolek » (ou « bolek » seul, Whisper ratant parfois « dis ») avant le bip : plus de réveil sur la conversation ou le son du PC, au prix d'environ 0,3 s sur carte graphique (2,5 s sur processeur). Attendre le bip pour parler. |
 
 ### Voix, transcription, notes, écran
 
@@ -231,7 +231,7 @@ Maintiens la touche ou le bouton (`push_to_talk_key`, `mouse5` par défaut), dis
 
 ### Mode voix
 
-Avec `wake_mode = "voice"`, dis « bolek » (ou la phrase de `wake_phrases` pour laquelle tu as un modèle), attends le petit son, puis dis ta demande : la fin de phrase est détectée après 0,7 s de silence. Si aucune parole ne suit dans les 3 s, il retourne en veille sans son. Ce mode demande un modèle entraîné sur ta voix ; les mesures actuelles sont dans `docs/mesures.md`.
+Avec `wake_mode = "voice"`, dis « dis bolek » (ou la phrase de `wake_phrases` pour laquelle tu as un modèle), attends le petit son, puis dis ta demande : la fin de phrase est détectée après 0,7 s de silence. Si aucune parole ne suit dans les 3 s, il retourne en veille sans son. Ce mode demande un modèle entraîné sur ta voix ; les mesures actuelles sont dans `docs/mesures.md`.
 
 ### Recommencer une demande
 
@@ -358,7 +358,7 @@ foreach ($v in "siwis-medium", "siwis-low", "gilles-low", "upmc-medium", "mls-me
 uv run python tools/record_voice.py --takes 80
 ```
 
-Chaque phrase s'affiche : dis-la avant la fin de la barre de progression. 80 prises de « bolek » (valeur par défaut), puis 5 prises de chacune des phrases proches qui ne doivent pas réveiller (« bol », « bloc », « beau lac », « Boulogne », discussion de jeu ordinaire...). Ctrl+C arrête, et relancer reprend où tu t'étais arrêté. Les prises muettes ou saturées sont refusées et refaites. Tout reste dans `data/voice/` (`wake/<phrase>/NNN.wav` et `negative/<phrase>/NNN.wav`), ignoré par git ; rien ne quitte le PC.
+Chaque phrase s'affiche : dis-la avant la fin de la barre de progression. 150 prises de « dis bolek » (valeur par défaut, une quinzaine de minutes), puis 5 prises de chacune des phrases proches qui ne doivent pas réveiller (« dis », « bolek » seul, « dis donc », « le bol », « beau lac », discussion de jeu ordinaire...). Ctrl+C arrête, et relancer reprend où tu t'étais arrêté. Les prises muettes ou saturées sont refusées et refaites. Tout reste dans `data/voice/` (`wake/<phrase>/NNN.wav` et `negative/<phrase>/NNN.wav`), ignoré par git ; rien ne quitte le PC.
 
 Contrôler les prises sans évaluer :
 
@@ -371,14 +371,14 @@ uv run python tools/eval_voice.py --check
 Les prises 000 à 055 servent à l'entraînement ; les prises 056 à 067 (validation, choix du seuil) et 068 à 079 (test, à ne regarder qu'une fois) restent à part. Les négatifs réels listés dans `--exclude-negatives` sont réservés à l'évaluation.
 
 ```powershell
-uv run python tools/train_wake.py "bolek" `
-  --recordings data/voice/wake/bolek --max-index 55 `
+uv run python tools/train_wake.py "dis bolek" `
+  --recordings data/voice/wake/dis_bolek --holdout 56-79 `
   --negative-recordings data/voice/negative `
-  --exclude-negatives le_bol beau_lac on_a_gagne `
+  --exclude-negatives dis_donc beau_lac on_a_gagne `
   --out models/wake_voice
 ```
 
-L'entraînement tourne sur processeur et dure plusieurs minutes (plusieurs dizaines de minutes pour plusieurs phrases). Il écrit `models/wake_voice/bolek.onnx` ; sans `--out`, le modèle va directement dans `models/wake`. Options utiles : `--real-repeat` (surpondération des prises réelles, 10 par défaut), `--epochs` (40), `--eval-only` (évalue le modèle existant sans entraîner), `--no-eval`.
+L'entraînement tourne sur processeur et dure plusieurs minutes (plusieurs dizaines de minutes pour plusieurs phrases). `--holdout 56-79` réserve les prises 056 à 079 à l'évaluation (validation puis test) ; toutes les autres, 150 prises comprises, servent à l'entraînement. Il écrit `models/wake_voice/dis_bolek.onnx` ; sans `--out`, le modèle va directement dans `models/wake`. Options utiles : `--real-repeat` (surpondération des prises réelles, 10 par défaut), `--epochs` (40), `--eval-only` (évalue le modèle existant sans entraîner), `--no-eval`.
 
 ### 4. Évaluer
 
@@ -389,17 +389,17 @@ L'évaluation passe par le vrai `WakeDetector` et diffuse chaque WAV trame par t
 uv run python tools/eval_voice.py --split val --synthetic-negatives
 
 # test : une seule lecture, avec le seuil fixé d'avance et des négatifs jamais entendus
-uv run python tools/eval_voice.py --split test --negatives le_bol beau_lac on_a_gagne
+uv run python tools/eval_voice.py --split test --negatives dis_donc beau_lac on_a_gagne
 ```
 
-Par défaut, les modèles lus sont ceux de `models/wake_voice` et la phrase évaluée est `bolek` (`--models`, `--phrases`). `--thresholds` change les seuils essayés (0,3 ; 0,5 ; 0,7 ; 0,9 par défaut) et `--json FICHIER` enregistre les résultats.
+Par défaut, les modèles lus sont ceux de `models/wake_voice` et la phrase évaluée est `dis_bolek` (`--models`, `--phrases`). `--thresholds` change les seuils essayés (0,3 ; 0,5 ; 0,7 ; 0,9 par défaut) et `--json FICHIER` enregistre les résultats.
 
 ### 5. Activer
 
 Copier le modèle retenu dans le dossier lu par Dr Vocal, puis passer en mode voix :
 
 ```powershell
-Copy-Item models/wake_voice/bolek.onnx models/wake/
+Copy-Item models/wake_voice/dis_bolek.onnx models/wake/
 ```
 
 ```toml

@@ -1,6 +1,6 @@
 """Enregistre la voix de l'utilisateur pour entrainer et evaluer le mot de reveil.
 
-    uv run python tools/record_voice.py [--takes 80]
+    uv run python tools/record_voice.py [--takes 150]
 
 Chaque phrase s'affiche, il suffit de la dire avant la fin de la barre. Ctrl+C
 arrete, et relancer reprend ou l'on s'est arrete. Tout reste dans data/voice/,
@@ -21,10 +21,11 @@ SAMPLE_RATE = 16000
 TAKE_S = 2.5
 PAUSE_S = 0.5
 
-WAKE_PHRASES = ["bolek"]
+WAKE_PHRASES = ["dis bolek"]
 # Phrases proches qui ne doivent pas reveiller : servent a mesurer les faux reveils.
 NEGATIVE_PHRASES = [
-    # pieges : mots qui sonnent pareil
+    # pieges : morceaux de la phrase et mots qui sonnent pareil
+    "dis", "bolek", "dis donc", "dis moi", "tu dis quoi", "dis bonjour", "dis le bol",
     "bol", "bloc", "le bol", "beau lac", "Boulogne", "pollock",
     "bobo", "bonne tek", "au bloc", "Paulo", "Rebecca", "colette",
     # discussion de jeu ordinaire
@@ -85,7 +86,7 @@ def record_phrase(phrase: str, folder: Path, takes: int) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--takes", type=int, default=80, help="prises par phrase de reveil")
+    ap.add_argument("--takes", type=int, default=150, help="prises par phrase de reveil")
     ap.add_argument("--out", type=Path, default=ROOT / "data" / "voice")
     args = ap.parse_args()
 
