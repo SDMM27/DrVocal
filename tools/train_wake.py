@@ -12,8 +12,8 @@ conversion onnx_tf. Ici :
   augmentes (gain, vitesse, bruit, murmure de fond, reverberation) ;
 - `--recordings DIR` ajoute de vrais enregistrements (WAV) de la phrase,
   surponderes (`--real-repeat`) et fortement augmentes. `--max-index N` ne
-  garde que les prises NNN.wav <= N (le reste sert a l'evaluation, jamais a
-  l'entrainement) ; les prises quasi muettes sont ecartees. `--negative-recordings
+  garde que les prises NNN.wav <= N, `--holdout A-B` ecarte les prises A a B
+  (reservees a l'evaluation, jamais a l'entrainement) ; les prises quasi muettes sont ecartees. `--negative-recordings
   DIR` ajoute les negatifs reels (DIR/<slug>/NNN.wav) comme negatifs difficiles,
   sauf les slugs de `--exclude-negatives` (reserves a l'evaluation) ;
 - les caracteristiques sont celles du moteur (melspectrogramme + embeddings
@@ -182,10 +182,15 @@ def is_unusable(stats: dict) -> bool:
     return stats["peak"] < 800 or stats["speech_s"] < 0.2
 
 
-def usable_takes(folder: Path, max_index: int | None = None) -> tuple[list[Path], list[tuple[Path, str]]]:
-    """(prises gardees, prises ecartees avec raison)."""
+def usable_takes(
+    folder: Path, max_index: int | None = None, holdout: tuple[int, int] | None = None,
+) -> tuple[list[Path], list[tuple[Path, str]]]:
+    """(prises gardees, prises ecartees avec raison) ; les prises de `holdout` (bornes comprises) sont ignorees."""
     keep, dropped = [], []
     for p in list_takes(folder, max_index):
+        i = take_index(p)
+        if holdout is not None and i is not None and holdout[0] <= i <= holdout[1]:
+            continue
         st = take_stats(read_wav(p))
         if is_unusable(st):
             dropped.append((p, "; ".join(take_problems(st))))
@@ -327,6 +332,7 @@ def build_dataset(
     seed: int,
     *,
     max_index: int | None = None,
+    holdout: tuple[int, int] | None = None,
     real_repeat: int = 10,
     neg_recordings: Path | None = None,
     exclude_negatives: tuple[str, ...] = (),
@@ -361,7 +367,7 @@ def build_dataset(
                 pos_audio.append(trim(synth(voice, spk, text, ls, seed + 13 * k)))
     real_pos: list[np.ndarray] = []
     if recordings is not None:
-        keep, dropped = usable_takes(recordings, max_index)
+        keep, dropped = usable_takes(recordings, max_index, holdout)
         for p, why in dropped:
             print(f"prise ecartee : {p.name} ({why})", flush=True)
         for path in keep:
@@ -569,11 +575,18 @@ def evaluate(phrase: str, model_path: Path, work: Path, threshold: float, seed: 
     }
 
 
+def parse_range(text: str) -> tuple[int, int]:
+    """« 56-79 » -> (56, 79)."""
+    lo, _, hi = text.partition("-")
+    return int(lo), int(hi)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("phrase")
     ap.add_argument("--recordings", type=Path, help="dossier de WAV reels de la phrase (NNN.wav)")
     ap.add_argument("--max-index", type=int, help="ne garde que les prises NNN <= N (le reste est reserve a l'evaluation)")
+    ap.add_argument("--holdout", type=parse_range, help="ecarte les prises A-B (reservees a l'evaluation)")
     ap.add_argument("--real-repeat", type=int, default=10, help="surponderation des prises reelles")
     ap.add_argument("--negative-recordings", type=Path, help="dossier de negatifs reels (<slug>/NNN.wav)")
     ap.add_argument("--exclude-negatives", nargs="*", default=[], help="slugs de negatifs reserves a l'evaluation")
@@ -595,6 +608,7 @@ def main() -> None:
             args.work,
             args.seed,
             max_index=args.max_index,
+            holdout=args.holdout,
             real_repeat=args.real_repeat,
             neg_recordings=args.negative_recordings,
             exclude_negatives=tuple(args.exclude_negatives),
