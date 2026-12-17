@@ -264,7 +264,10 @@ async def amain(settings: Settings, screen, prefs=None, voices: dict[str, Voice]
     register_notes(catalogue, ears, settings.notes_dir, player, timings)
     register_journal(catalogue)
     app_index = AppIndex(START_MENU_DIRS)  # vide hors Windows : les dossiers n'existent pas
-    app_index.refresh()  # une fois au demarrage ; ensuite le rafraichissement se fait en arriere-plan
+    try:
+        app_index.refresh()  # une fois au demarrage ; ensuite le rafraichissement se fait en arriere-plan
+    except OSError:
+        log.exception("index des applications impossible a construire, il reste vide")
     if sys.platform == "win32":
         from drvocal.system_audio import register_system_audio
 
