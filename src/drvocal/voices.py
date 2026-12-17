@@ -18,7 +18,15 @@ ONLINE_VOICES = {
     "Denise": "fr-FR-DeniseNeural",
     "Henri": "fr-FR-HenriNeural",
 }
+# Voix russes en ligne : les voix francaises multilingues ne disent rien d'un texte cyrillique.
+RUSSIAN_VOICES = {"female": "ru-RU-SvetlanaNeural", "male": "ru-RU-DmitryNeural"}
+_MALE_VOICES = {"fr-FR-RemyMultilingualNeural", "fr-FR-HenriNeural"}
 _ONLINE_NAMES = {voice_id: name for name, voice_id in ONLINE_VOICES.items()}
+
+
+def russian_voice_for(voice: Voice) -> str:
+    """Voix russe assortie : masculine pour Remy et Henri, feminine sinon."""
+    return RUSSIAN_VOICES["male" if voice in _MALE_VOICES else "female"]
 
 
 def fold(text: str) -> str:
