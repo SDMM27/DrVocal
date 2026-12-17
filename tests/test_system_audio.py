@@ -63,3 +63,25 @@ async def test_relative_step_and_bad_level():
     assert (await run([app], {"app": "discord", "step": "down"})).ok
     assert state["set"] == [35]
     assert await run([app], {"app": "discord", "level": "x"}) == Outcome(False, "Je n'ai pas compris le volume.")
+
+
+async def test_single_game_with_two_sessions_sets_both():
+    g1, s1 = fake("valorant")
+    g2, s2 = fake("valorant")
+    d, sd = fake("discord")
+    assert (await run([g1, d, g2], {"app": "le jeu", "level": "20"})).ok is True
+    assert s1["set"] == [20] and s2["set"] == [20] and sd["set"] == []
+
+
+def test_fuzzy_keeps_duplicate_sessions():
+    a, _ = fake("ms-teams")
+    b, _ = fake("ms-teams")
+    c, _ = fake("discord")
+    assert resolve("teams", [a, c, b]) == [a, b]
+
+
+async def test_each_session_gets_its_own_relative_target():
+    a, sa = fake("valorant", volume=50)
+    b, sb = fake("valorant", volume=20)
+    await run([a, b], {"app": "le jeu", "step": "up"})
+    assert sa["set"] == [65] and sb["set"] == [35]

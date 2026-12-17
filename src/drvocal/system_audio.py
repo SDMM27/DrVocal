@@ -19,7 +19,8 @@ ALIASES: dict[str, str | tuple[str, ...]] = {
     "steam": "steamwebhelper",
 }
 NOT_GAME = {"discord", "spotify", "chrome", "msedge", "firefox", "opera", "brave", "steamwebhelper",
-            "python", "pythonw", "drvocal", "explorer"}
+            "python", "pythonw", "drvocal", "explorer", "ms-teams", "teams", "msedgewebview2", "steam",
+            "epicgameslauncher", "nvcontainer", "audiodg"}
 GAME_NAMES = {"le jeu", "mon jeu", "jeu"}
 
 
@@ -45,7 +46,10 @@ def list_sessions() -> list[AppAudio]:
         process = session.Process
         if process is None:
             continue
-        name = process.name().lower().removesuffix(".exe")
+        try:
+            name = process.name().lower().removesuffix(".exe")
+        except Exception:  # processus termine entre-temps : on ignore cette session
+            continue
         volume = session.SimpleAudioVolume
         apps.append(AppAudio(
             process=name,
@@ -68,9 +72,11 @@ def resolve(spoken: str, sessions: list[AppAudio]) -> list[AppAudio]:
     exact = [s for s in sessions if wanted in (_fold(s.process), _fold(s.display))]
     if exact:
         return exact
-    names = {_fold(n): s for s in sessions for n in (s.process, s.display)}
+    names = {_fold(n) for s in sessions for n in (s.process, s.display)}
     close = difflib.get_close_matches(wanted, list(names), n=1, cutoff=0.75)
-    return [names[close[0]]] if close else []
+    if not close:
+        return []
+    return [s for s in sessions if close[0] in (_fold(s.process), _fold(s.display))]
 
 
 def target_level(current: int, level: int | None, step: str | None, amount: int | None) -> int:
@@ -88,7 +94,7 @@ def register_system_audio(catalogue: Catalogue, sessions: Callable[[], list[AppA
         if level_arg is not None and not level_arg.isdecimal():
             return Outcome(False, "Je n'ai pas compris le volume.")
         found = resolve(spoken, sessions())
-        if _fold(spoken) in GAME_NAMES and len(found) > 1:
+        if _fold(spoken) in GAME_NAMES and len({s.process for s in found}) > 1:
             return Outcome(False, "Plusieurs jeux jouent du son, dites son nom.")
         if not found:
             what = "Le jeu" if _fold(spoken) in GAME_NAMES else name
