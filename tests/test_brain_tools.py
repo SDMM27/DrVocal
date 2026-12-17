@@ -1,5 +1,7 @@
 import re
 
+import pytest
+
 from drvocal.actions import ACTION_NAMES
 from drvocal.brain_tools import TOOLS, Known, context_text, to_intent
 from drvocal.intent import Intent
@@ -62,3 +64,14 @@ def test_null_optional_fields_dropped():
 def test_round_trip_multi_underscore_action():
     got = to_intent("spotify_add_to_playlist", {"playlist": "rock"}, KNOWN)
     assert got == Intent("spotify.add_to_playlist", {"playlist": "rock"})
+
+
+@pytest.mark.parametrize("app", ["Spotify", "musique", "la musique"])
+def test_spotify_app_volume_goes_to_the_spotify_api(app):
+    got = to_intent("system_app_volume", {"app": app, "step": "up", "amount": 10}, KNOWN)
+    assert got == Intent("spotify.volume", {"step": "up", "amount": "10"})
+
+
+def test_spotify_mute_stays_on_system_volume():
+    got = to_intent("system_app_volume", {"app": "spotify", "mute": "on"}, KNOWN)
+    assert got == Intent("system.app_volume", {"app": "spotify", "mute": "on"})

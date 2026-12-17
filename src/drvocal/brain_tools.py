@@ -74,6 +74,7 @@ TOOLS: list[dict] = [
           {"app": "Nom de l'application"}, ("app",)),
 ]
 
+_SPOTIFY_NAMES = {"spotify", "musique", "la musique"}
 _BY_NAME = {t["name"]: t for t in TOOLS}
 
 
@@ -109,5 +110,8 @@ def to_intent(tool_name: str, args: dict, known: Known) -> Intent | str:
         if key is None:
             return f"Je ne trouve pas le projet {project}."
         clean["project"] = key
+    if action == "system.app_volume" and "mute" not in clean and fold(clean["app"]) in _SPOTIFY_NAMES:
+        # le volume de Spotify reste sur l'API Spotify (le mute n'y a pas d'equivalent)
+        return Intent("spotify.volume", {k: v for k, v in clean.items() if k in ("level", "step", "amount")})
     return Intent(action, clean)
 

@@ -208,3 +208,9 @@ async def test_forced_search_still_answers():
     client = FakeClient(_reply(_search("psg"), _result([NS(type="web_search_result")]), _text("Deux à un.")))
     reply = await _acting(client).ask("Quel est le score du PSG ?", [])
     assert reply == BrainReply(text="Deux à un.")
+
+
+async def test_follow_up_refusal_only_stays_silent():
+    reply = await _acting(FakeClient(_reply(_tool("claude_prompt", {"project": "blabla", "prompt": "x"})))).ask(
+        "x", [], follow_up=True)
+    assert reply is IGNORED

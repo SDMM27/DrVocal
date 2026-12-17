@@ -108,7 +108,7 @@ class ClaudeBrain:
             log.warning("actions ignorees apres une recherche web")
             calls = []
         if calls and known is not None:
-            return self._actions(calls[:MAX_ACTIONS], known)
+            return self._actions(calls[:MAX_ACTIONS], known, follow_up)
         answer = clean("".join(b.text for b in response.content if b.type == "text"))
         if not answer:
             raise BrainUnavailable("reponse vide")
@@ -119,7 +119,7 @@ class ClaudeBrain:
         return BrainReply(text=answer)
 
     @staticmethod
-    def _actions(calls: list, known: Known) -> BrainReply:
+    def _actions(calls: list, known: Known, follow_up: bool = False) -> BrainReply:
         """Appels d'outils -> intents valides, dans l'ordre ; les refus sont dits a voix haute."""
         intents: list[Intent] = []
         refusals: list[str] = []
@@ -129,4 +129,6 @@ class ClaudeBrain:
                 refusals.append(result)
             else:
                 intents.append(result)
+        if not intents and follow_up:
+            return IGNORED  # du bruit apres la reponse reste silencieux
         return BrainReply(text=" ".join(refusals) or None, intents=tuple(intents))
