@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import difflib
+import logging
 import os
+import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -10,6 +12,8 @@ from pathlib import Path
 from drvocal.actions import Catalogue, Outcome
 from drvocal.intent import Intent
 from drvocal.textfold import fold
+
+log = logging.getLogger(__name__)
 
 START_MENU_DIRS: list[Path] = [
     Path(base) / "Microsoft" / "Windows" / "Start Menu" / "Programs"
@@ -19,31 +23,59 @@ START_MENU_DIRS: list[Path] = [
 EXCLUDED = ("uninstall", "desinstall", "readme", "help", "aide")
 
 
+def _spawn_thread(work: Callable[[], None]) -> None:
+    threading.Thread(target=work, name="app-index", daemon=True).start()
+
+
 class AppIndex:
-    def __init__(self, dirs: list[Path], refresh_s: float = 600.0, clock: Callable[[], float] = time.monotonic):
+    """Index des raccourcis : le scan se fait par refresh(), jamais sur le thread de l'appelant
+    (names/find rendent le cache et, s'il est perime, lancent un rafraichissement en arriere-plan)."""
+
+    def __init__(self, dirs: list[Path], refresh_s: float = 600.0, clock: Callable[[], float] = time.monotonic,
+                 spawn: Callable[[Callable[[], None]], None] = _spawn_thread):
         self._dirs = dirs
         self._refresh_s = refresh_s
         self._clock = clock
+        self._spawn = spawn
+        self._lock = threading.Lock()
+        self._refreshing = False
         self._built_at: float | None = None
         self._entries: dict[str, Path] = {}
 
-    def _entries_now(self) -> dict[str, Path]:
-        now = self._clock()
-        if self._built_at is None or now - self._built_at > self._refresh_s:
-            entries: dict[str, Path] = {}
-            for directory in self._dirs:
-                for path in sorted(directory.rglob("*.lnk")):
-                    key = fold(path.stem)
-                    if not any(word in key for word in EXCLUDED):
-                        entries[key] = path  # meme nom : le dossier le plus tard dans la liste (AppData) l'emporte
-            self._entries, self._built_at = entries, now
+    def refresh(self) -> None:
+        """Scan synchrone : a appeler au demarrage ou depuis un thread."""
+        entries: dict[str, Path] = {}
+        for directory in self._dirs:
+            for path in sorted(directory.rglob("*.lnk")):
+                key = fold(path.stem)
+                if not any(word in key for word in EXCLUDED):
+                    entries[key] = path  # meme nom : le dossier le plus tard dans la liste (AppData) l'emporte
+        self._entries, self._built_at = entries, self._clock()  # remplacement atomique du dict
+
+    def _background_refresh(self) -> None:
+        try:
+            self.refresh()
+        except Exception:
+            log.exception("rafraichissement de l'index des applications impossible")
+        finally:
+            with self._lock:
+                self._refreshing = False
+
+    def _cached(self) -> dict[str, Path]:
+        built_at = self._built_at
+        if built_at is None or self._clock() - built_at > self._refresh_s:
+            with self._lock:
+                start = not self._refreshing
+                self._refreshing = True
+            if start:
+                self._spawn(self._background_refresh)
         return self._entries
 
     def names(self) -> list[str]:
-        return sorted(self._entries_now())
+        return sorted(self._cached())
 
     def find(self, spoken: str) -> list[Path]:
-        entries = self._entries_now()
+        entries = self._cached()
         wanted = fold(spoken)
         if wanted in entries:
             return [entries[wanted]]
