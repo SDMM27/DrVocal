@@ -409,12 +409,12 @@ body[data-mode=wizard] #setbar,body[data-mode=wizard] .s{display:none!important}
   });
   document.addEventListener("change", function (e) {
     var t = e.target;
-    if (t.name === "voice") S.voice = t.value;
+    if (t.name === "voice") { S.voice = t.value; preview(); }
     if (t.name === "act") S.act = t.value;
     render();
   });
   $("#key").addEventListener("input", function () { S.aiVerified = false; S.aiRemove = false; renderAi(); });
-  window.addEventListener("beforeunload", function () { api("mic_stop"); });
+  window.addEventListener("beforeunload", function () { api("mic_stop"); api("preview_stop"); });
 
   var started = false;
   function init() {
