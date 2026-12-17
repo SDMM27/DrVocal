@@ -480,7 +480,7 @@ class Assistant:
         ask = self._brain.ask(text, history, follow_up=follow_up) if acts else self._brain.ask(text, history)
         task = asyncio.ensure_future(ask)
         done, _ = await asyncio.wait({task}, timeout=self._wait_cue_s)
-        if not done:
+        if not done and not (acts and follow_up):
             await self._speak(WAIT_CUE)
         try:
             answer = await task
@@ -490,23 +490,32 @@ class Assistant:
             else:
                 log.exception("question libre en erreur")
             await self._journal(text, None, False, audio, stt_ms, round((time.perf_counter() - start) * 1000), via=via)
-            self._player.play("failure")
-            await self._speak(UNAVAILABLE)
+            if not (acts and follow_up):  # fenetre de suite : le bruit reste silencieux
+                self._player.play("failure")
+                await self._speak(UNAVAILABLE)
             return False
         reply = answer if isinstance(answer, BrainReply) else BrainReply(text=answer)
         elapsed = round((time.perf_counter() - start) * 1000)
         if reply.intents:
-            for intent in reply.intents:
-                await self._run_action(intent, text, audio, stt_ms, via="haiku")  # attendu : l'ordre compte
-            await self._speak(reply.text)
+            self._spawn(self._run_actions(reply, text, audio, stt_ms))  # comme les regles : ne bloque pas le reveil
             return False  # pas de fenetre de suite apres une action
         if not reply.text:
             log.info("phrase ignoree")
             await self._journal(text, None, None, audio, stt_ms, elapsed, via=via)
             return False
+        if acts and (not self._talk or self._silent):
+            await self._journal(text, None, True, audio, stt_ms, elapsed, reply.text, via=via)
+            self._player.play("failure")  # comme une question libre en mode silencieux
+            return False
         self._conversation.add(text, reply.text)
         await self._journal(text, None, True, audio, stt_ms, elapsed, reply.text, via=via)
         return await self._speak(reply.text)
+
+    async def _run_actions(self, reply: BrainReply, text: str, audio: np.ndarray | None,
+                           stt_ms: int | None) -> None:
+        for intent in reply.intents:  # dans l'ordre
+            await self._run_action(intent, text, audio, stt_ms, via="haiku")
+        await self._speak(reply.text)
 
     async def _run_setting(self, intent: Intent, text: str, audio: np.ndarray | None, stt_ms: int | None) -> None:
         """Voix et mode silencieux : regles propres a l'assistant, hors du catalogue d'actions."""

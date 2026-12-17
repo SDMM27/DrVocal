@@ -67,13 +67,17 @@ class Speaker:
 
 
 class FakeCatalogue:
-    def __init__(self, outcome: Outcome | Exception = Outcome(True), gate: asyncio.Event | None = None):
+    def __init__(self, outcome: Outcome | Exception = Outcome(True), gate: asyncio.Event | None = None,
+                 delay: float = 0.0):
+        self.delay = delay
         self.outcome = outcome
         self.gate = gate
         self.ran: list[Intent] = []
 
     async def run(self, intent: Intent) -> Outcome:
         self.ran.append(intent)
+        if self.delay:
+            await asyncio.sleep(self.delay)
         if self.gate is not None:
             await self.gate.wait()
         if isinstance(self.outcome, Exception):
@@ -1049,3 +1053,50 @@ async def test_actions_run_in_order():
     assistant, _, _ = talking(["fais deux choses à la suite"], brain=brain, catalogue=catalogue)
     await run_assistant(assistant)
     assert catalogue.ran == [first, second]
+
+
+async def test_slow_brain_action_does_not_block_handle():
+    first, second = Intent("a.un", {}), Intent("a.deux", {})
+    catalogue = FakeCatalogue(delay=0.2)
+    brain = FakeBrain(BrainReply(intents=(first, second)), acts=True)
+    assistant, _, _ = talking(["fais deux choses à la suite"], brain=brain, catalogue=catalogue)
+    await assistant._handle("fais deux choses à la suite")
+    assert catalogue.ran != [first, second]  # l action n est pas finie au retour
+    await asyncio.gather(*list(assistant._tasks))
+    assert catalogue.ran == [first, second]
+
+
+async def test_acting_brain_text_in_silent_mode_plays_failure_and_skips_history():
+    prefs = FakePrefs()
+    prefs.silent = True
+    brain = FakeBrain(BrainReply(text="L'Allemagne."), acts=True)
+    assistant, player, speaker = talking(["qui a gagné en 2014"], brain=brain, prefs=prefs)
+    await run_assistant(assistant)
+    assert player.played == ["wake", "failure"] and speaker.said == []
+    assert assistant._conversation.history() == []
+
+
+async def test_follow_up_api_failure_is_silent():
+    from drvocal.brain import BrainUnavailable
+    brain = FakeBrain(BrainReply(text="L'Allemagne."), BrainUnavailable("down"), acts=True, delay=0.0)
+    assistant, player, speaker = talking(["qui a gagné en 2014"], brain=brain, follow=["et le chien du voisin"],
+                                         wait_cue_s=0.0)
+    await run_assistant(assistant)
+    assert player.played == ["wake"] and speaker.said == ["L'Allemagne."]
+
+
+async def test_api_failure_in_silent_mode_only_plays_failure():
+    from drvocal.brain import BrainUnavailable
+    prefs = FakePrefs()
+    prefs.silent = True
+    brain = FakeBrain(BrainUnavailable("down"), acts=True)
+    assistant, player, speaker = talking(["qui a gagné en 2014"], brain=brain, prefs=prefs)
+    await run_assistant(assistant)
+    assert player.played == ["wake", "failure"] and speaker.said == []
+
+
+async def test_acting_brain_plain_str_is_spoken():
+    brain = FakeBrain("L'Allemagne.", acts=True)
+    assistant, _, speaker = talking(["qui a gagné en 2014"], brain=brain)
+    await run_assistant(assistant)
+    assert speaker.said == ["L'Allemagne."]
