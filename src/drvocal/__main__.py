@@ -240,6 +240,10 @@ async def amain(settings: Settings, screen, prefs=None, voices: dict[str, Voice]
     catalogue = Catalogue()
     register_notes(catalogue, ears, settings.notes_dir, player, timings)
     register_journal(catalogue)
+    if sys.platform == "win32":
+        from drvocal.system_audio import register_system_audio
+
+        register_system_audio(catalogue)
     store = default_store()
 
     voice = _make_claude_voice(settings, player, push)
