@@ -8,11 +8,14 @@ from drvocal.intent import Intent
 
 KNOWN = Known(projects=["drvocal", "site"], channels=["General"], members=["Paul"],
               apps=["Chrome"], audio_apps=["Spotify"])
+MODE_TOOLS = {"mode_russian", "mode_french"}
 
 
 def test_every_tool_maps_to_a_catalogue_action():
     names = {a.replace(".", "_") for a in ACTION_NAMES}
     for tool in TOOLS:
+        if tool["name"] in MODE_TOOLS:  # traites par l'assistant, hors catalogue d'actions
+            continue
         assert tool["name"] in names
         assert re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", tool["name"])
         assert tool["input_schema"]["type"] == "object"
@@ -75,3 +78,9 @@ def test_spotify_app_volume_goes_to_the_spotify_api(app):
 def test_spotify_mute_stays_on_system_volume():
     got = to_intent("system_app_volume", {"app": "spotify", "mute": "on"}, KNOWN)
     assert got == Intent("system.app_volume", {"app": "spotify", "mute": "on"})
+
+
+@pytest.mark.parametrize("name, action", [("mode_russian", "mode.russian"), ("mode_french", "mode.french")])
+def test_mode_tools_map_to_mode_intents(name, action):
+    assert name in {t["name"] for t in TOOLS}
+    assert to_intent(name, {}, KNOWN) == Intent(action, {})

@@ -413,3 +413,31 @@ def test_bare_volume_verbs_on_unknown_target_are_not_app_volume(text, settings):
 def test_bare_step_on_alias_and_game(settings):
     assert parse("baisse le navigateur", settings) == Intent("system.app_volume", {"app": "le navigateur", "step": "down"})
     assert parse("monte mon jeu de 5", settings) == Intent("system.app_volume", {"app": "mon jeu", "step": "up", "amount": "5"})
+
+
+@pytest.mark.parametrize("text", ["parlons russe", "parle-moi en russe", "mode russe", "passe en russe", "on parle russe",
+                                  "Parlons russe."])
+def test_enter_russian_mode(text, settings):
+    assert parse(text, settings) == Intent("mode.russian", {})
+
+
+@pytest.mark.parametrize("text", ["давай по-французски", "Давай по-французски!", "говори по-французски",
+                                  "хватит по-русски", "выйди из русского режима", "французский режим",
+                                  "on arrête le russe", "reparle français", "mode français",
+                                  "давай по французски", "хватит по русски"])
+def test_leave_russian_mode(text, settings):
+    assert parse(text, settings) == Intent("mode.french", {})
+
+
+@pytest.mark.parametrize("text,action", [
+    ("стоп", "spotify.pause"), ("Стоп.", "spotify.pause"), ("пауза", "spotify.pause"),
+    ("дальше", "spotify.next"), ("следующий", "spotify.next"), ("следующая", "spotify.next"),
+    ("назад", "spotify.previous"), ("продолжи", "spotify.resume"), ("отмена", "spotify.undo"),
+])
+def test_russian_reflexes(text, action, settings):
+    assert parse(text, settings) == Intent(action, {})
+
+
+def test_russian_guards(settings):
+    assert parse("mets du russe", settings) != Intent("mode.russian", {})
+    assert parse("Привет, как дела?", settings) is None

@@ -22,7 +22,7 @@ SYSTEM_PROMPT = (
     "sais pas, dis-le simplement plutôt que d'inventer. Dr Vocal exécute lui-même les commandes (musique, "
     "Discord, notes) : ne dis jamais que tu ne peux pas lancer de la musique. Si l'utilisateur semble demander "
     "une commande, réponds brièvement que la commande n'a pas été comprise et propose de dire « mets » suivi du "
-    "titre. Nous sommes le {today}."
+    "titre. Pour une traduction en russe, écris le russe en cyrillique. Nous sommes le {today}."
 )
 ACTION_PROMPT = (
     "Tu es Dr Vocal, un assistant vocal français. Réponds en une ou deux phrases courtes, faites pour être lues "
@@ -30,11 +30,17 @@ ACTION_PROMPT = (
     "résultat récent, la météo, un prix ou un fait dont tu n'es pas sûr, utilise l'outil web_search. Si tu ne "
     "sais pas, dis-le simplement plutôt que d'inventer. Dr Vocal exécute lui-même les commandes (musique, "
     "Discord, notes, volume, applications) grâce à des outils : appelle un outil seulement si la phrase demande "
-    "clairement une action. Si plusieurs actions sont demandées, fais plusieurs appels. Nous sommes le {today}."
+    "clairement une action. Si plusieurs actions sont demandées, fais plusieurs appels. "
+    "Pour une traduction en russe, écris le russe en cyrillique. Nous sommes le {today}."
 )
 FOLLOW_UP_PROMPT = (
     "Cette phrase a été entendue sans mot de réveil. N'appelle un outil que si c'est un ordre adressé à Dr Vocal "
     "dans la suite de l'échange. Si la phrase ne lui est pas adressée, réponds exactement <ignorer>."
+)
+RUSSIAN_PROMPT = (
+    "Mode russe : l'utilisateur pratique le russe à un niveau avancé. Réponds uniquement en russe naturel, "
+    "en une à trois phrases. Ne corrige pas ses fautes sauf s'il le demande. Si une phrase demande une "
+    "action, utilise l'outil."
 )
 IGNORE_MARK = "<ignorer>"
 MAX_ACTIONS = 3
@@ -52,6 +58,7 @@ class ClaudeBrain:
         self._model = model
         self._web_search = web_search
         self._on_search = on_search
+        self.russian = False  # positionne par l'assistant selon le mode russe
 
     @property
     def acts(self) -> bool:
@@ -60,10 +67,13 @@ class ClaudeBrain:
 
     def _system(self, known: Known | None, follow_up: bool) -> str:
         if known is None:
-            return SYSTEM_PROMPT.format(today=french_date(date.today()))
-        parts = [ACTION_PROMPT.format(today=french_date(date.today())), context_text(known)]
-        if follow_up:
-            parts.append(FOLLOW_UP_PROMPT)
+            parts = [SYSTEM_PROMPT.format(today=french_date(date.today()))]
+        else:
+            parts = [ACTION_PROMPT.format(today=french_date(date.today())), context_text(known)]
+            if follow_up:
+                parts.append(FOLLOW_UP_PROMPT)
+        if self.russian:
+            parts.append(RUSSIAN_PROMPT)
         return "\n".join(p for p in parts if p)
 
     async def _create(self, messages: list[dict], known: Known | None = None, follow_up: bool = False) -> Any:

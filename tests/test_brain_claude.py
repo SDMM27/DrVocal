@@ -5,7 +5,7 @@ import httpx2 as httpx
 import pytest
 
 from drvocal.brain import IGNORED, UNVERIFIED, BrainReply, BrainUnavailable
-from drvocal.brain_claude import SEARCH_HINT, SEARCH_TOOL, ClaudeBrain
+from drvocal.brain_claude import ACTION_PROMPT, RUSSIAN_PROMPT, SEARCH_HINT, SEARCH_TOOL, SYSTEM_PROMPT, ClaudeBrain
 from drvocal.brain_tools import Known
 from drvocal.intent import Intent
 
@@ -214,3 +214,40 @@ async def test_follow_up_refusal_only_stays_silent():
     reply = await _acting(FakeClient(_reply(_tool("claude_prompt", {"project": "blabla", "prompt": "x"})))).ask(
         "x", [], follow_up=True)
     assert reply is IGNORED
+
+
+TRANSLATION_LINE = "Pour une traduction en russe, écris le russe en cyrillique."
+RUSSIAN = ("Mode russe : l'utilisateur pratique le russe à un niveau avancé. Réponds uniquement en russe naturel, "
+           "en une à trois phrases. Ne corrige pas ses fautes sauf s'il le demande. Si une phrase demande une "
+           "action, utilise l'outil.")
+
+
+def test_translation_line_in_both_prompts():
+    assert TRANSLATION_LINE in SYSTEM_PROMPT and TRANSLATION_LINE in ACTION_PROMPT
+
+
+@pytest.mark.parametrize("acting", [False, True])
+async def test_russian_prompt_only_in_russian_mode(acting):
+    for russian in (True, False):
+        client = FakeClient(_reply(_text("Да.")))
+        brain = _acting(client) if acting else ClaudeBrain(client)
+        brain.russian = russian
+        await brain.ask("x", [])
+        system = client.calls[0]["system"]
+        assert RUSSIAN_PROMPT == RUSSIAN
+        assert system.endswith(RUSSIAN) is russian and (RUSSIAN in system) is russian
+
+
+async def test_russian_prompt_after_follow_up_prompt():
+    client = FakeClient(_reply(_text("Да.")))
+    brain = _acting(client)
+    brain.russian = True
+    await brain.ask("x", [], follow_up=True)
+    assert client.calls[0]["system"].endswith(RUSSIAN)
+
+
+async def test_mode_tools_dropped_after_web_search():
+    client = FakeClient(_reply(_search("x"), _result([NS(type="web_search_result")]),
+                               _tool("mode_russian", {}), _text("Voilà.")))
+    reply = await _acting(client).ask("x", [])
+    assert reply == BrainReply(text="Voilà.", intents=())

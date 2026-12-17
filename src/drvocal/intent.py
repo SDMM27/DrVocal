@@ -49,23 +49,28 @@ _CLAUDE = r"(?:claude|claud|clode|clod|cloud|clowd)"
 
 # Ordre significatif : les regles specifiques passent avant "mets <query>".
 _SIMPLE_RULES = [
+    # Mode russe : les motifs cyrilliques sont ecrits sous leur forme pliee (й -> и, ё -> е).
+    ("mode.russian", _rx(r"^(?:parlons russe|parle~moi en russe|mode russe|passe en russe|on parle russe)$")),
+    ("mode.french", _rx(r"^(?:даваи по~французски|говори по~французски|хватит по~русски|выиди из русского режима"
+                        r"|французскии режим|on arrete le russe|reparle francais|mode francais)$")),
     ("voice.next", _rx(r"^(?:change(?:r|s)? (?:de|ta|la) voix|(?:une )?autre voix|voix suivante)$")),
     ("mode.silent", _rx(r"^(?:tais~toi|taisez~vous|chut|silence|mode silencieux|(?:passe|mets~toi) en (?:mode )?silencieux)$")),
     ("mode.speak", _rx(r"^(?:reparle|tu peux (?:re)?parler|mode parole|parle~moi|(?:quitte|sors du) (?:le )?mode silencieux)$")),
     ("discord.deafen_self", _rx(r"^(?:mets~moi en sourdine|mets~moi sourd)$")),
     ("discord.mute_self", _rx(r"^(?:(?:coupe|mute|desactive) (?:mon|le) micro|(?:coupe|mute)~moi)$")),
     # "pause" et "pose" se prononcent pareil : Whisper ecrit "mes poses", "me pose", "MEPOS" pour "mets pause".
-    ("spotify.pause", _rx(r"^(?:pause|mets (?:la musique )?en (?:pause|pose)|arrete la musique|pause la musique"
+    ("spotify.pause", _rx(r"^(?:pause|стоп|пауза|mets (?:la musique )?en (?:pause|pose)|arrete la musique|pause la musique"
                           r"|(?:mets|met|mes|me) (?:la |une )?(?:pause|pose|poses)(?: (?:a |de |sur )?la musique)?"
                           r"|mepose?|mepause)$")),
     # DJ de Spotify ; "di-jay", "didjay" : transcriptions possibles de "DJ".
     ("spotify.dj", _rx(r"^(?:je )?(?:(?:lance|mets|joue|demarre|active|ouvre) )?(?:le |mon )?(?:dj|di~jay|didjay)"
                        r"(?: (?:sur|de|dans) spotify)?$")),
-    ("spotify.resume", _rx(r"^(?:(?:reprends|reprend|relance) (?:la )?(?:musique|lecture)"
+    ("spotify.resume", _rx(r"^(?:продолжи|(?:reprends|reprend|relance) (?:la )?(?:musique|lecture)"
                            r"|(?:je )?(?:mets|lance|joue) (?:de la |la )?musique(?: sur spotify)?)$")),
-    ("spotify.next", _rx(r"^(?:musique suivante|chanson suivante|morceau suivant|suivant|passe la (?:musique|chanson))$")),
-    ("spotify.previous", _rx(r"^(?:musique precedente|chanson precedente|morceau precedent|precedent)$")),
-    ("spotify.undo", _rx(r"^(?:(?:annule|annuler)(?: ca| cela| le dernier(?: ajout| like)?)?|retire~(?:le|la|ca))$")),
+    ("spotify.next", _rx(r"^(?:musique suivante|chanson suivante|morceau suivant|suivant|passe la (?:musique|chanson)"
+                          r"|дальше|следующии|следующая)$")),
+    ("spotify.previous", _rx(r"^(?:musique precedente|chanson precedente|morceau precedent|precedent|назад)$")),
+    ("spotify.undo", _rx(r"^(?:отмена|(?:annule|annuler)(?: ca| cela| le dernier(?: ajout| like)?)?|retire~(?:le|la|ca))$")),
     ("notes.start", _rx(r"^(?:prends|prend|fais|ecris) une note$")),
     ("journal.open", _rx(r"^(?:ouvre|ouvrir|montre|affiche|afficher)(?:~moi)? (?:le )?journal"
                          r"(?: (?:de|du) (?:dr\.?|docteur|doc)~?vocal)?$")),

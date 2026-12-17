@@ -13,6 +13,8 @@ from typing import Any
 
 import numpy as np
 
+from drvocal.voices import russian_voice_for
+
 log = logging.getLogger(__name__)
 
 Synth = Callable[[str], tuple[np.ndarray, int]]
@@ -45,6 +47,26 @@ def split_sentences(text: str) -> list[str]:
         last = parts.pop()
         parts[-1] = f"{parts[-1]} {last}"
     return [p for p in parts if p.strip()]
+
+
+_CYRILLIC = re.compile(r"[\u0400-\u04FF]")
+
+
+def split_scripts(text: str) -> list[tuple[bool, str]]:
+    """Coupe un texte en tranches (cyrillique ?, texte) : une tranche commence a sa premiere lettre.
+
+    Ponctuation, espaces et chiffres restent avec la tranche precedente ; la concatenation redonne le texte.
+    """
+    runs: list[tuple[bool, str]] = []
+    for ch in text:
+        if ch.isalpha():
+            cyr = bool(_CYRILLIC.match(ch))
+            if not runs or runs[-1][0] != cyr:
+                runs.append((cyr, ""))
+        elif not runs:
+            runs.append((False, ""))
+        runs[-1] = (runs[-1][0], runs[-1][1] + ch)
+    return runs
 
 
 def _decode_mp3(mp3: bytes) -> tuple[np.ndarray, int]:
@@ -138,6 +160,14 @@ class Speaker:
         self._speaking = False
         self._stopped = False
         self._offline_until = 0.0  # voix en ligne en panne : Piper jusqu'a cet instant (time.monotonic)
+        self._russian = False  # mode russe : tout le texte va a la voix russe
+
+    @property
+    def russian(self) -> bool:
+        return self._russian
+
+    def set_russian(self, on: bool) -> None:
+        self._russian = on
 
     @property
     def voice_path(self) -> Path | str:
@@ -176,34 +206,46 @@ class Speaker:
     def _piper_path(self) -> Path:
         return self._fallback if isinstance(self._path, str) and self._fallback else Path(self._path)
 
-    def _synth_part(self, text: str, cache: bool) -> tuple[np.ndarray, int]:
-        voice = self._path
-        if not isinstance(voice, str):
+    def _synth_part(self, text: str, cache: bool, voice: str | None = None) -> tuple[np.ndarray, int]:
+        chosen: Path | str = voice or self._path
+        if not isinstance(chosen, str):
             return self._synth(text)
-        if self._fallback is not None and time.monotonic() < self._offline_until:
+        # voix courante Piper (mode russe) : Piper sert aussi de repli
+        can_fall_back = self._fallback is not None or not isinstance(self._path, str)
+        if can_fall_back and time.monotonic() < self._offline_until:
             return self._synth(text)
         try:
-            return self._online(voice, text, cache=cache)
+            return self._online(chosen, text, cache=cache)
         except Exception as exc:
-            if self._fallback is None:
+            if not can_fall_back:
                 raise
             self._offline_until = time.monotonic() + OFFLINE_RETRY_S
             log.warning("voix en ligne indisponible (%s), repli sur Piper pour %d s",
                         str(exc) or type(exc).__name__, OFFLINE_RETRY_S)
             return self._synth(text)
 
+    def _pieces(self, sentence: str) -> list[tuple[str | None, str]]:
+        """(voix, texte) : la voix courante (None) ou la voix russe pour les tranches cyrilliques."""
+        if self._russian:
+            return [(russian_voice_for(self._path), sentence)]
+        if not isinstance(self._path, str):
+            return [(None, sentence)]
+        russian = russian_voice_for(self._path)
+        return [(russian if cyr else None, run) for cyr, run in split_scripts(sentence)]
+
     def _speak_blocking(self, text: str) -> None:
-        parts = split_sentences(text)
-        cache = len(parts) == 1  # seules les phrases courtes entieres vont au cache disque
+        sentences = split_sentences(text)
+        pieces = [piece for sentence in sentences for piece in self._pieces(sentence)]
+        cache = len(pieces) == 1  # seules les phrases courtes entieres vont au cache disque
         pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="drvocal-tts")
         try:
-            pending: Future[tuple[np.ndarray, int]] = pool.submit(self._synth_part, parts[0], cache)
-            for nxt in [*parts[1:], None]:
+            pending: Future[tuple[np.ndarray, int]] = pool.submit(self._synth_part, pieces[0][1], cache, pieces[0][0])
+            for nxt in [*pieces[1:], None]:
                 audio, rate = pending.result()
                 if self._stopped:  # coupee pendant la synthese : on ne joue pas
                     return
-                if nxt is not None:  # la phrase suivante se prepare pendant la lecture
-                    pending = pool.submit(self._synth_part, nxt, cache)
+                if nxt is not None:  # le morceau suivant se prepare pendant la lecture
+                    pending = pool.submit(self._synth_part, nxt[1], cache, nxt[0])
                 self._play(self._scaled(audio), rate)
                 if self._stopped:
                     return

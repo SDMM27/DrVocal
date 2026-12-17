@@ -249,3 +249,73 @@ async def test_online_timeout_is_logged_by_name(tmp_path, caplog):
                       online=offline, fallback=tmp_path / "v.onnx")
     await speaker.say("bonjour")
     assert "TimeoutError" in caplog.text
+
+
+VIVIENNE = "fr-FR-VivienneMultilingualNeural"
+SVETLANA = "ru-RU-SvetlanaNeural"
+
+
+def _recorder(calls, fail_for=None):
+    def online(voice, text, cache=True):
+        if fail_for and voice == fail_for:
+            raise OSError("pas de reseau")
+        calls.append((voice, text, cache))
+        return np.zeros(10, dtype=np.float32), 24000
+
+    return online
+
+
+def test_split_scripts():
+    from drvocal.audio.tts import split_scripts
+
+    text = "En russe, on dit : Привет, как дела ? Voilà."
+    assert split_scripts(text) == [(False, "En russe, on dit : "), (True, "Привет, как дела ? "), (False, "Voilà.")]
+    assert split_scripts("Bonjour") == [(False, "Bonjour")]
+    assert split_scripts("12 !") == [(False, "12 !")]
+    assert split_scripts("") == []
+    assert "".join(t for _, t in split_scripts(text)) == text
+
+
+async def test_cyrillic_run_goes_to_the_russian_voice(tmp_path):
+    calls = []
+    speaker = Speaker(VIVIENNE, play=lambda a, r: None, online=_recorder(calls), fallback=tmp_path / "v.onnx")
+    await speaker.say("On dit : Привет.")
+    assert [(v, t) for v, t, _ in calls] == [(VIVIENNE, "On dit : "), (SVETLANA, "Привет.")]
+
+
+async def test_russian_mode_sends_the_whole_text_to_the_russian_voice(tmp_path):
+    calls = []
+    speaker = Speaker(VIVIENNE, play=lambda a, r: None, online=_recorder(calls), fallback=tmp_path / "v.onnx")
+    speaker.set_russian(True)
+    assert speaker.russian is True
+    await speaker.say("Привет, Paris.")
+    assert [(v, t) for v, t, _ in calls] == [(SVETLANA, "Привет, Paris.")]
+
+
+async def test_text_without_cyrillic_keeps_the_old_path(tmp_path):
+    calls = []
+    speaker = Speaker(VIVIENNE, play=lambda a, r: None, online=_recorder(calls), fallback=tmp_path / "v.onnx")
+    await speaker.say("Bonjour tout le monde.")
+    assert calls == [(VIVIENNE, "Bonjour tout le monde.", True)]
+
+
+async def test_russian_voice_failure_falls_back_to_piper(tmp_path):
+    played = []
+    speaker = Speaker(VIVIENNE, synth=lambda t: (AUDIO, 22050), play=lambda a, r: played.append(r),
+                      online=_recorder([], fail_for=SVETLANA), fallback=tmp_path / "v.onnx")
+    await speaker.say("Привет.")
+    assert played == [22050]
+
+
+async def test_piper_voice_in_russian_mode_uses_online_then_piper(tmp_path):
+    calls, played = [], []
+    speaker = Speaker(tmp_path / "v.onnx", synth=lambda t: (AUDIO, 22050), play=lambda a, r: played.append(r),
+                      online=_recorder(calls))
+    await speaker.say("On dit : Привет.")  # voix Piper hors mode russe : pas de decoupage
+    assert calls == [] and played == [22050]
+    speaker.set_russian(True)
+    await speaker.say("Привет.")
+    assert [(v, t) for v, t, _ in calls] == [(SVETLANA, "Привет.")]
+    speaker._online = _recorder([], fail_for=SVETLANA)
+    await speaker.say("Привет.")
+    assert played[-1] == 22050

@@ -253,7 +253,7 @@ async def amain(settings: Settings, screen, prefs=None, voices: dict[str, Voice]
             return ears.record_while(trigger.held, timings.key_max_ms)
     log.info("mode de reveil : %s", mode)
     wake_vocabulary = ", ".join(settings.wake_phrases)
-    verify_wake = ((lambda audio: transcriber.transcribe(audio, vocabulary=wake_vocabulary))
+    verify_wake = ((lambda audio: transcriber.transcribe(audio, vocabulary=wake_vocabulary, language="fr"))
                    if mode == "voice" and settings.wake_verify else None)
 
     def push(event: SessionEvent) -> None:
@@ -316,7 +316,8 @@ async def amain(settings: Settings, screen, prefs=None, voices: dict[str, Voice]
                           command_log=command_log, event_log=event_log,
                           wake_phrases=settings.wake_phrases if mode == "voice" else (),
                           verify_wake=verify_wake, talk=settings.talk, brain=brain, prefs=prefs, voices=voices,
-                          capture_follow_up=capture_follow_up if mode == "voice" and follow_up_ms > 0 else None)
+                          capture_follow_up=capture_follow_up if mode == "voice" and follow_up_ms > 0 else None,
+                          set_language=lambda lang: setattr(transcriber, "language", lang))
     if slot is not None:
         slot.append(assistant)
     try:
