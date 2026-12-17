@@ -164,3 +164,37 @@ def test_failing_hotwords_provider_still_transcribes():
     t._model = _model_recording(seen)
     assert t.transcribe(np.zeros(1600, dtype=np.int16)) == "ok"
     assert "hotwords" not in seen
+
+
+def _recording_transcriber(hotwords=None):
+    seen = {}
+
+    class Model:
+        def transcribe(self, samples, **kwargs):
+            seen.update(kwargs)
+            return [], None
+
+    t = Transcriber("small", "cpu", hotwords=hotwords)
+    t._model = Model()
+    return t, seen
+
+
+def test_transcribe_uses_current_language():
+    t, seen = _recording_transcriber()
+    t.language = "ru"
+    t.transcribe(np.zeros(1600, dtype=np.int16))
+    assert seen["language"] == "ru"
+
+
+def test_transcribe_language_argument_wins():
+    t, seen = _recording_transcriber()
+    t.language = "ru"
+    t.transcribe(np.zeros(1600, dtype=np.int16), language="fr")
+    assert seen["language"] == "fr"
+
+
+def test_russian_skips_hotwords():
+    t, seen = _recording_transcriber(hotwords=lambda: "MCPOW")
+    t.language = "ru"
+    t.transcribe(np.zeros(1600, dtype=np.int16))
+    assert "hotwords" not in seen

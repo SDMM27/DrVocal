@@ -49,6 +49,7 @@ class Transcriber:
         self._device = device
         self._compute_type = compute_type
         self._hotwords = hotwords
+        self.language = "fr"  # langue d'ecoute, changee par l'appelant (mode russe)
         self._model: Any = None
         self._load_lock = threading.Lock()
 
@@ -87,12 +88,17 @@ class Transcriber:
         """Charge le modele maintenant (une vingtaine de secondes sur processeur), a appeler hors de la boucle."""
         self._ensure_loaded()
 
-    def transcribe(self, audio: np.ndarray, vocabulary: str | None = None) -> str:
-        """`vocabulary` remplace le vocabulaire habituel (verification de la phrase de reveil)."""
+    def transcribe(self, audio: np.ndarray, vocabulary: str | None = None, language: str | None = None) -> str:
+        """`vocabulary` remplace le vocabulaire habituel (verification de la phrase de reveil).
+
+        `language` l'emporte sur `self.language`. Le vocabulaire habituel est francais : il est
+        ignore dans une autre langue.
+        """
         model = self._ensure_loaded()
         samples = audio.astype(np.float32) / 32768.0
         options: dict[str, Any] = {}
-        words = self._vocabulary() if vocabulary is None else vocabulary
+        lang = language or self.language
+        words = vocabulary if vocabulary is not None else (self._vocabulary() if lang == "fr" else "")
         if words:
             options["hotwords"] = words
         segments, _info = model.transcribe(
@@ -100,7 +106,7 @@ class Transcriber:
             # ("MCPOW FOSS RICESSE" -> "MCPOW, fausse richesse"), voir docs/mesures.md.
             # Une seule passe, bornee : quand Whisper deraille (repetitions, emojis), le repli en
             # temperature relancait jusqu'a 6 decodages complets, 45 a 68 s pour 5 s d'audio.
-            samples, language="fr", beam_size=BEAM_SIZE, vad_filter=False, temperature=0.0,
+            samples, language=lang, beam_size=BEAM_SIZE, vad_filter=False, temperature=0.0,
             condition_on_previous_text=False, max_new_tokens=max_new_tokens(len(samples)), **options
         )
         return " ".join(s.text.strip() for s in segments).strip()
