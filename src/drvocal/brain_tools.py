@@ -7,6 +7,7 @@ from drvocal.intent import Intent
 from drvocal.textfold import fold
 
 REFUS_INCONNU = "Je ne sais pas faire ça."
+REFUS_INCOMPRIS = "Je n'ai pas compris la demande."
 
 
 @dataclass(frozen=True)
@@ -96,7 +97,12 @@ def to_intent(tool_name: str, args: dict, known: Known) -> Intent | str:
         return REFUS_INCONNU
     action = tool_name.replace("_", ".", 1)  # seul le premier _ devient un point
     allowed = tool["input_schema"]["properties"]
-    clean = {k: str(v) for k, v in (args or {}).items() if k in allowed}
+    clean = {
+        k: str(v) for k, v in (args or {}).items()
+        if k in allowed and v is not None and str(v).strip()
+    }
+    if any(r not in clean for r in tool["input_schema"]["required"]):
+        return REFUS_INCOMPRIS
     if action == "claude.prompt":
         project = clean.get("project", "")
         key = next((p for p in known.projects if fold(p) == fold(project)), None)

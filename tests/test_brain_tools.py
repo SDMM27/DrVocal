@@ -47,3 +47,18 @@ def test_context_lists_known_names():
     assert "Projets Claude : drvocal, site." in text
     assert "Paul" in text and "Chrome" in text and "Spotify" in text
     assert context_text(Known([], [], [], [], [])) == ""
+
+
+def test_missing_required_key_refused():
+    assert to_intent("spotify_play", {}, KNOWN) == "Je n'ai pas compris la demande."
+    assert to_intent("spotify_play", {"query": "  "}, KNOWN) == "Je n'ai pas compris la demande."
+
+
+def test_null_optional_fields_dropped():
+    got = to_intent("system_app_volume", {"app": "discord", "level": None, "step": "up"}, KNOWN)
+    assert got == Intent("system.app_volume", {"app": "discord", "step": "up"})
+
+
+def test_round_trip_multi_underscore_action():
+    got = to_intent("spotify_add_to_playlist", {"playlist": "rock"}, KNOWN)
+    assert got == Intent("spotify.add_to_playlist", {"playlist": "rock"})
