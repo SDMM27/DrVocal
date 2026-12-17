@@ -83,10 +83,13 @@ class ClaudeBrain:
         if self._web_search and needs_search(question):
             messages.append(SEARCH_HINT)
         unverified = False
+        searched = False
         pauses = 0
         while True:
             response = await self._create(messages, known, follow_up)
             for block in response.content:
+                if block.type in ("server_tool_use", "web_search_tool_result"):
+                    searched = True
                 if block.type == "server_tool_use" and block.name == "web_search":
                     if self._on_search is not None:
                         self._on_search(str((block.input or {}).get("query", "")))
@@ -101,6 +104,9 @@ class ClaudeBrain:
         if response.stop_reason == "refusal":
             raise BrainUnavailable("reponse refusee")
         calls = [b for b in response.content if b.type == "tool_use"]
+        if calls and searched:  # pages web non fiables : aucune action decidee apres une recherche
+            log.warning("actions ignorees apres une recherche web")
+            calls = []
         if calls and known is not None:
             return self._actions(calls[:MAX_ACTIONS], known)
         answer = clean("".join(b.text for b in response.content if b.type == "text"))

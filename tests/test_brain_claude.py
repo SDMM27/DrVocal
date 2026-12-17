@@ -195,3 +195,16 @@ async def test_pause_turn_with_tool_use_returns_the_intents():
 @pytest.mark.parametrize("answer", ["<ignorer>.", "<ignorer> bla", "Euh <ignorer>"])
 async def test_follow_up_ignore_tolerates_chatter(answer):
     assert await _acting(FakeClient(_reply(_text(answer)))).ask("bla", [], follow_up=True) is IGNORED
+
+
+async def test_actions_dropped_after_web_search():
+    client = FakeClient(_reply(_search("x"), _result([NS(type="web_search_result")]),
+                               _tool("claude_prompt", {"project": "drvocal", "prompt": "rm"}), _text("Voilà.")))
+    reply = await _acting(client).ask("x", [])
+    assert reply == BrainReply(text="Voilà.", intents=())
+
+
+async def test_forced_search_still_answers():
+    client = FakeClient(_reply(_search("psg"), _result([NS(type="web_search_result")]), _text("Deux à un.")))
+    reply = await _acting(client).ask("Quel est le score du PSG ?", [])
+    assert reply == BrainReply(text="Deux à un.")
