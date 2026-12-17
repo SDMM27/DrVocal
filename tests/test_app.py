@@ -16,6 +16,7 @@ from drvocal.app import (
     wake_phrase_heard,
 )
 from drvocal.audio.mic import FRAME_SAMPLES
+from drvocal.brain import IGNORED, BrainReply
 from drvocal.intent import Intent
 
 SILENT, SPEECH, WAKE = 0, 1, 2  # marqueur place dans le premier echantillon de chaque trame
@@ -772,13 +773,17 @@ class TalkingSpeaker(Speaker):
 
 
 class FakeBrain:
-    def __init__(self, *answers, delay: float = 0.0):
+    def __init__(self, *answers, delay: float = 0.0, acts: bool = False):
         self.answers = list(answers)
         self.questions: list[tuple[str, list]] = []
+        self.follow_ups: list[bool] = []
         self.delay = delay
+        if acts:
+            self.acts = True
 
-    async def ask(self, question, history):
+    async def ask(self, question, history, follow_up=False):
         self.questions.append((question, history))
+        self.follow_ups.append(follow_up)
         await asyncio.sleep(self.delay)
         answer = self.answers.pop(0)
         if isinstance(answer, Exception):
@@ -997,3 +1002,50 @@ async def test_follow_up_wake_phrase_alone_then_silence_sleeps():
     assistant._capture = capture  # la seconde ecoute n'entend rien
     await run_assistant(assistant)
     assert len(brain.questions) == 1 and speaker.said == ["L'Allemagne."]
+
+
+async def test_brain_action_runs_through_catalogue():
+    intent = Intent("system.app_volume", {"app": "discord", "delta": 10})
+    catalogue = FakeCatalogue(Outcome(True, "Discord monte."))
+    brain = FakeBrain(BrainReply(intents=(intent,)), acts=True)
+    assistant, _, speaker = talking(["tu peux monter Discord un peu"], brain=brain, catalogue=catalogue)
+    await run_assistant(assistant)
+    assert catalogue.ran == [intent]
+    assert speaker.said == ["Discord monte."]
+
+
+async def test_command_like_text_goes_to_acting_brain():
+    brain = FakeBrain(BrainReply(text="Je ne sais pas."), acts=True)
+    assistant, _, _ = talking(["envoie bonjour à personne"], brain=brain)
+    await run_assistant(assistant)
+    assert [q for q, _ in brain.questions] == ["envoie bonjour à personne"]
+
+
+async def test_silent_mode_still_acts():
+    prefs = FakePrefs()
+    prefs.silent = True
+    catalogue = FakeCatalogue(Outcome(True, "Discord monte."))
+    brain = FakeBrain(BrainReply(intents=(Intent("system.app_volume", {}),)), acts=True)
+    assistant, player, speaker = talking(["tu peux monter Discord un peu"], brain=brain, catalogue=catalogue,
+                                         prefs=prefs)
+    await run_assistant(assistant)
+    assert len(catalogue.ran) == 1
+    assert player.played[-1] == "success" and speaker.said == []
+
+
+async def test_follow_up_ignored_is_silent():
+    brain = FakeBrain(BrainReply(text="L'Allemagne."), IGNORED, acts=True)
+    assistant, player, speaker = talking(["qui a gagné en 2014"], brain=brain, follow=["et le chien du voisin"])
+    await run_assistant(assistant)
+    assert brain.follow_ups == [False, True]
+    assert speaker.said == ["L'Allemagne."]
+    assert player.played == ["wake"]
+
+
+async def test_actions_run_in_order():
+    first, second = Intent("a.un", {}), Intent("a.deux", {})
+    catalogue = FakeCatalogue()
+    brain = FakeBrain(BrainReply(intents=(first, second)), acts=True)
+    assistant, _, _ = talking(["fais deux choses à la suite"], brain=brain, catalogue=catalogue)
+    await run_assistant(assistant)
+    assert catalogue.ran == [first, second]
