@@ -780,6 +780,27 @@ async def test_relative_volume_moves_from_current_level(client, step, current, e
     client.volume.assert_called_once_with(expected)
 
 
+async def test_volume_up_by_amount(client):
+    client.current_playback.side_effect = None
+    client.current_playback.return_value = {"device": {"volume_percent": 40}}
+    assert (await run(client, "spotify.volume", step="up", amount="5")).ok
+    client.volume.assert_called_once_with(45)
+
+
+async def test_volume_down_by_amount_clamps_at_zero(client):
+    client.current_playback.side_effect = None
+    client.current_playback.return_value = {"device": {"volume_percent": 3}}
+    assert (await run(client, "spotify.volume", step="down", amount="10")).ok
+    client.volume.assert_called_once_with(0)
+
+
+async def test_volume_step_without_amount_uses_default(client):
+    client.current_playback.side_effect = None
+    client.current_playback.return_value = {"device": {"volume_percent": 40}}
+    assert (await run(client, "spotify.volume", step="up")).ok
+    client.volume.assert_called_once_with(55)
+
+
 async def test_relative_volume_without_known_level_is_not_ok(client):
     client.current_playback.side_effect = None
     client.current_playback.return_value = None

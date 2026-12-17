@@ -714,7 +714,9 @@ def register_spotify(catalogue: Catalogue, client: spotipy.Spotify,
             current = device.get("volume_percent")
             if not isinstance(current, int):
                 return Outcome(False, "Je ne connais pas le volume actuel.")
-            target = max(0, min(current + VOLUME_STEP if step == "up" else current - VOLUME_STEP, 100))
+            amount = str(intent.args.get("amount", ""))  # "amount" : 1 a 100 points, sinon le pas par defaut
+            delta = int(amount) if amount.isdecimal() and 1 <= int(amount) <= 100 else VOLUME_STEP
+            target = max(0, min(current + delta if step == "up" else current - delta, 100))
             _with_device_fallback(client, client.volume, target)
             return Outcome(True, f"Volume à {target}.")
         level = intent.args.get("level", "")

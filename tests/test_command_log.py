@@ -97,3 +97,12 @@ def test_record_event_never_raises_on_oserror(tmp_path):
     blocker = tmp_path / "file"
     blocker.write_text("x")
     CommandLog(blocker / "sub").record_event("no_speech")  # le dossier ne peut pas etre cree
+
+
+def test_log_marks_haiku(tmp_path):
+    log = CommandLog(tmp_path, now=clock())
+    log.record("monte discord", Intent("system.app_volume", {}), True, None, 1, 1, via="haiku")
+    log.record("pause", Intent("media.pause", {}), True, None, 1, 1)
+    first, second = lines(tmp_path / "commands.jsonl")
+    assert first["via"] == "haiku"
+    assert "via" not in second

@@ -373,3 +373,43 @@ def test_title_word_is_not_part_of_the_query(text, query, settings):
 
 def test_mais_le_prix_stays_conversation(settings):
     assert parse("mais le prix de la baguette a encore monte", settings) is None
+
+
+_APPS = ("steam", "discord")
+
+
+@pytest.mark.parametrize("text, action, args", [
+    ("ouvre Steam", "system.open_app", {"app": "Steam"}),
+    ("lance discord", "system.open_app", {"app": "discord"}),
+    ("tu peux ouvrir Steam", "system.open_app", {"app": "Steam"}),
+    ("lance Daft Punk", "spotify.play", {"query": "Daft Punk"}),
+    ("mets le son de Discord à 40", "system.app_volume", {"app": "Discord", "level": "40"}),
+    ("baisse le son du jeu", "system.app_volume", {"app": "jeu", "step": "down"}),
+    ("monte Discord de 10", "system.app_volume", {"app": "Discord", "step": "up", "amount": "10"}),
+    ("coupe le son de Chrome", "system.app_volume", {"app": "Chrome", "mute": "on"}),
+    ("remets le son de Chrome", "system.app_volume", {"app": "Chrome", "mute": "off"}),
+    ("monte le volume de 5", "spotify.volume", {"step": "up", "amount": "5"}),
+    ("tu peux monter le volume de 5", "spotify.volume", {"step": "up", "amount": "5"}),
+    ("monte le volume", "spotify.volume", {"step": "up"}),
+    ("baisse le son de Spotify", "spotify.volume", {"step": "down"}),
+    ("baisse la musique", "spotify.volume", {"step": "down"}),
+])
+def test_app_and_volume_phrasings(text, action, args, settings):
+    assert parse(text, settings, _APPS) == Intent(action, args)
+
+
+def test_open_unknown_app_stays_play(settings):
+    assert parse("ouvre Steam", settings) == Intent("spotify.play", {"query": "Steam"})
+
+
+@pytest.mark.parametrize("text", [
+    "descends dans le salon general", "baisse la lumiere", "monte le chauffage", "monte les escaliers",
+    "baisse le son de ma playlist",
+])
+def test_bare_volume_verbs_on_unknown_target_are_not_app_volume(text, settings):
+    assert parse(text, settings, _APPS) is None
+
+
+def test_bare_step_on_alias_and_game(settings):
+    assert parse("baisse le navigateur", settings) == Intent("system.app_volume", {"app": "le navigateur", "step": "down"})
+    assert parse("monte mon jeu de 5", settings) == Intent("system.app_volume", {"app": "mon jeu", "step": "up", "amount": "5"})

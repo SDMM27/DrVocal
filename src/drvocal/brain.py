@@ -7,8 +7,10 @@ import time
 import unicodedata
 import urllib.request
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from datetime import date
 
+from drvocal.intent import Intent
 from drvocal.websearch import OllamaWebSearch, SearchResult, WebSearchError
 
 log = logging.getLogger(__name__)
@@ -52,6 +54,16 @@ _MARKUP = re.compile(r"[*_#`]+|^\s*(?:[-•]|\d+[.)])\s+", re.MULTILINE)
 
 class BrainUnavailable(Exception):
     pass
+
+
+@dataclass(frozen=True)
+class BrainReply:
+    """Ce que Claude renvoie : une reponse a dire et/ou des actions a executer."""
+    text: str | None = None
+    intents: tuple[Intent, ...] = ()
+
+
+IGNORED = BrainReply()  # phrase entendue sans mot de reveil et non adressee a Dr Vocal
 
 
 def french_date(day: date) -> str:

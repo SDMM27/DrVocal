@@ -19,7 +19,7 @@ Tout est local : réveil, détection de fin de phrase, transcription (faster-whi
 - Il ne supprime aucun fichier et ne ferme ni le jeu ni Discord : ces actions n'existent pas dans son catalogue. Seules les actions enregistrées sont exécutables.
 - Il n'écrase jamais une note : chaque note crée un nouveau fichier.
 - Il n'écrit pas sur Discord depuis ton compte (pas de selfbot) : les messages paraissent sous le nom du bot.
-- Le modèle de langage n'exécute aucune action : il ne fait que répondre. Seules les règles de commande agissent.
+- Le modèle de langage n'invente aucune action : pour une phrase que les règles ne comprennent pas, Claude Haiku choisit parmi les actions du catalogue (voir « Discuter avec Dr Vocal »), jamais en dehors.
 - Il ne fonctionne que sous Windows, pour un seul utilisateur.
 - **Aucun raccourci clavier n'est simulé par défaut** (`simulated_hotkeys_enabled = false`). Simuler des touches (`SendInput`) pendant qu'un jeu est au premier plan peut être vu comme de l'automatisation par un anti-cheat (la règle de CS2 est large, et des faux positifs sont rapportés). Le risque n'est pas écarté par les sources consultées : voir `docs/anti-triche.md` avant d'activer l'option. Par défaut, tu te mutes via le bot Discord (qui doit être configuré, et tu dois être dans un salon vocal). Le mode « touche à maintenir » lit seulement l'état d'une touche et n'envoie rien au jeu.
 
@@ -54,7 +54,8 @@ Tout ce qui n'est pas une commande connue part vers Claude Haiku (API Anthropic)
 
 Phrases utiles :
 
-- « tais-toi » / « mode silencieux » : plus aucune phrase, seulement les sons ; les questions libres ne sont plus traitées. « reparle » pour revenir.
+- Phrases libres : si les règles ne comprennent pas (« tu peux monter Discord un peu », « ouvre Steam », « mets le son de Discord à 40 »), Claude Haiku choisit l'action du catalogue et Dr Vocal l'exécute ; le journal marque ces lignes `"via": "haiku"`. Une phrase reconnue par les règles (« pause ») n'appelle jamais l'API. Sans mot de réveil dans la fenêtre de suite, une phrase non adressée à lui est ignorée sans son.
+- « tais-toi » / « mode silencieux » : plus aucune phrase, seulement les sons ; les actions choisies par Haiku s'exécutent toujours, mais les réponses parlées ne sont plus dites. « reparle » pour revenir.
 - « change de voix », « prends la voix de Rémy » : voix en ligne (Vivienne, Rémy, Denise, Henri) et voix Piper installées dans `models/piper`. Le choix est gardé au prochain lancement.
 - L'icône de la barre des tâches propose aussi « Voix » et « Mode silencieux ».
 

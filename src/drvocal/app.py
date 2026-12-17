@@ -20,7 +20,7 @@ from drvocal.actions_notes import save_note
 from drvocal.audio.mic import FRAME_MS, SAMPLE_RATE
 from drvocal.audio.vad import capture_utterance
 from drvocal.audio.wake import WakeEngine
-from drvocal.brain import BrainUnavailable, Conversation
+from drvocal.brain import BrainReply, BrainUnavailable, Conversation
 from drvocal.claude_voice import ClaudeVoice
 from drvocal.intent import Intent, looks_like_command
 from drvocal.voices import Voice, spoken_name
@@ -280,6 +280,7 @@ class Assistant:
         self._speaker = speaker
         self._talk = talk  # faux : comportement d'origine, aucune phrase parlee
         self._brain = brain  # questions libres ; None : son d'echec comme avant
+        self._brain_acts = getattr(brain, "acts", False)  # un cerveau qui agit recoit aussi les phrases de commande
         self._prefs = prefs
         self._silent = bool(prefs.silent) if prefs is not None else False
         self._voices = dict(voices or {})
@@ -462,20 +463,24 @@ class Assistant:
 
     async def _answer(self, text: str, audio: np.ndarray | None, stt_ms: int | None, follow_up: bool = False) -> bool:
         """Repond a une phrase non reconnue ; vrai si une reponse a ete dite."""
-        if follow_up and looks_like_command(text):
+        acts = self._brain_acts
+        if not acts and follow_up and looks_like_command(text):
             log.info("fenetre de suite : commande non comprise, ignoree")  # bruit ou conversation : sans son
             return False
-        if self._brain is None or not self._talk or self._silent or looks_like_command(text):
+        if self._brain is None or (not acts and (not self._talk or self._silent or looks_like_command(text))):
             log.info("commande non comprise")
             await self._journal(text, None, None, audio, stt_ms, None)
             self._player.play("failure")
             if self._brain is not None and looks_like_command(text):
                 await self._speak(NOT_UNDERSTOOD)
             return False
+        via = "haiku" if acts else None
         start = time.perf_counter()
-        task = asyncio.ensure_future(self._brain.ask(text, self._conversation.history()))
+        history = self._conversation.history()
+        ask = self._brain.ask(text, history, follow_up=follow_up) if acts else self._brain.ask(text, history)
+        task = asyncio.ensure_future(ask)
         done, _ = await asyncio.wait({task}, timeout=self._wait_cue_s)
-        if not done:
+        if not done and not (acts and follow_up):
             await self._speak(WAIT_CUE)
         try:
             answer = await task
@@ -484,13 +489,33 @@ class Assistant:
                 log.warning("modele de langage indisponible : %s", exc)
             else:
                 log.exception("question libre en erreur")
-            await self._journal(text, None, False, audio, stt_ms, round((time.perf_counter() - start) * 1000))
-            self._player.play("failure")
-            await self._speak(UNAVAILABLE)
+            await self._journal(text, None, False, audio, stt_ms, round((time.perf_counter() - start) * 1000), via=via)
+            if not (acts and follow_up):  # fenetre de suite : le bruit reste silencieux
+                self._player.play("failure")
+                await self._speak(UNAVAILABLE)
             return False
-        self._conversation.add(text, answer)
-        await self._journal(text, None, True, audio, stt_ms, round((time.perf_counter() - start) * 1000), answer)
-        return await self._speak(answer)
+        reply = answer if isinstance(answer, BrainReply) else BrainReply(text=answer)
+        elapsed = round((time.perf_counter() - start) * 1000)
+        if reply.intents:
+            self._spawn(self._run_actions(reply, text, audio, stt_ms))  # comme les regles : ne bloque pas le reveil
+            return False  # pas de fenetre de suite apres une action
+        if not reply.text:
+            log.info("phrase ignoree")
+            await self._journal(text, None, None, audio, stt_ms, elapsed, via=via)
+            return False
+        if acts and (not self._talk or self._silent):
+            await self._journal(text, None, True, audio, stt_ms, elapsed, reply.text, via=via)
+            self._player.play("failure")  # comme une question libre en mode silencieux
+            return False
+        self._conversation.add(text, reply.text)
+        await self._journal(text, None, True, audio, stt_ms, elapsed, reply.text, via=via)
+        return await self._speak(reply.text)
+
+    async def _run_actions(self, reply: BrainReply, text: str, audio: np.ndarray | None,
+                           stt_ms: int | None) -> None:
+        for intent in reply.intents:  # dans l'ordre
+            await self._run_action(intent, text, audio, stt_ms, via="haiku")
+        await self._speak(reply.text)
 
     async def _run_setting(self, intent: Intent, text: str, audio: np.ndarray | None, stt_ms: int | None) -> None:
         """Voix et mode silencieux : regles propres a l'assistant, hors du catalogue d'actions."""
@@ -522,10 +547,13 @@ class Assistant:
             self._player.play("success")
 
     async def _journal(self, text: str, intent: Intent | None, ok: bool | None, audio: np.ndarray | None,
-                       stt_ms: int | None, action_ms: int | None, reply: str | None = None) -> None:
+                       stt_ms: int | None, action_ms: int | None, reply: str | None = None,
+                       via: str | None = None) -> None:
         if self._command_log is None:
             return
         extra = {"reply": reply} if reply is not None else {}
+        if via is not None:
+            extra["via"] = via
         try:
             await asyncio.to_thread(self._command_log, text, intent, ok, audio, stt_ms, action_ms, **extra)
         except Exception:
@@ -540,7 +568,7 @@ class Assistant:
             log.exception("journal des evenements en erreur")
 
     async def _run_action(self, intent: Intent, text: str = "", audio: np.ndarray | None = None,
-                          stt_ms: int | None = None) -> None:
+                          stt_ms: int | None = None, via: str | None = None) -> None:
         start = time.perf_counter()
         try:
             outcome = await self._catalogue.run(intent)
@@ -548,7 +576,7 @@ class Assistant:
             log.exception("action %s en erreur", intent.action)
             outcome = Outcome(False)
         action_ms = round((time.perf_counter() - start) * 1000)
-        await self._journal(text, intent, outcome.ok, audio, stt_ms, action_ms, outcome.speak)
+        await self._journal(text, intent, outcome.ok, audio, stt_ms, action_ms, outcome.speak, via=via)
         if not outcome.ok:
             self._player.play("failure")
             await self._speak(outcome.speak)

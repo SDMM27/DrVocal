@@ -27,7 +27,7 @@ class CommandLog:
         self._now = now
 
     def record(self, text: str, intent: Intent | None, ok: bool | None, audio: np.ndarray | None,
-               stt_ms: int | None, action_ms: int | None, reply: str | None = None) -> None:
+               stt_ms: int | None, action_ms: int | None, reply: str | None = None, via: str | None = None) -> None:
         try:
             self._dir.mkdir(parents=True, exist_ok=True)
             when = self._now()
@@ -45,6 +45,8 @@ class CommandLog:
                 "wav": wav,
                 "reply": reply,
             }
+            if via is not None:
+                line["via"] = via
             self._append(line)
         except OSError:
             log.exception("journal des commandes impossible")

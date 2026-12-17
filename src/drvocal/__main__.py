@@ -11,6 +11,8 @@ from collections.abc import Callable
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
+from drvocal.app_launcher import START_MENU_DIRS, AppIndex, register_app_launcher
+from drvocal.brain_tools import Known
 from drvocal.config import ConfigError, Settings, load_settings
 from drvocal.secrets_store import SecretStore
 from drvocal.storage import (
@@ -59,12 +61,12 @@ def migrate_from_checkout(store: SecretStore) -> list[str]:
     return migrate_legacy(root, config_dir(), store) if root is not None else []
 
 
-def _make_brain(settings: Settings, on_search):
+def _make_brain(settings: Settings, on_search, app_index: AppIndex | None = None):
     """Cerveau des questions libres (Claude ou Ollama) ; None si desactive, sans voix ou sans cle Claude."""
     if not (settings.talk and settings.brain_enabled):
         return None
     if settings.brain_provider == "claude":
-        return _make_claude_brain(settings, on_search)
+        return _make_claude_brain(settings, on_search, app_index)
     from drvocal.brain import OllamaBrain
     from drvocal.websearch import OllamaWebSearch
 
@@ -79,7 +81,27 @@ def _make_brain(settings: Settings, on_search):
                        on_search=on_search)
 
 
-def _make_claude_brain(settings: Settings, on_search):
+def _known_factory(settings: Settings, app_index: AppIndex | None) -> Callable[[], Known]:
+    def audio_apps() -> list[str]:
+        if sys.platform != "win32":
+            return []
+        try:
+            from drvocal.system_audio import list_sessions
+
+            return [s.process for s in list_sessions()]
+        except Exception:  # pycaw absent ou erreur COM : pas de liste, jamais fatal
+            log.exception("sessions audio illisibles")
+            return []
+
+    def known() -> Known:
+        return Known(projects=list(settings.projects), channels=list(settings.discord_channels),
+                     members=list(settings.discord_members),
+                     apps=app_index.names() if app_index is not None else [], audio_apps=audio_apps())
+
+    return known
+
+
+def _make_claude_brain(settings: Settings, on_search, app_index: AppIndex | None = None):
     if not settings.anthropic_api_key:
         log.info("questions libres indisponibles : aucune cle Anthropic (tools/set_anthropic_key.py)")
         return None
@@ -90,7 +112,8 @@ def _make_claude_brain(settings: Settings, on_search):
     client = AsyncAnthropic(api_key=settings.anthropic_api_key, timeout=settings.brain_timeout_s, max_retries=1)
     log.info("questions libres : %s (Anthropic), recherche web %s", settings.claude_model,
              "active" if settings.web_search_enabled else "inactive")
-    return ClaudeBrain(client, settings.claude_model, settings.web_search_enabled, on_search=on_search)
+    return ClaudeBrain(client, settings.claude_model, settings.web_search_enabled, on_search=on_search,
+                       known=_known_factory(settings, app_index))
 
 
 async def _warm_up(settings: Settings) -> None:
@@ -240,6 +263,16 @@ async def amain(settings: Settings, screen, prefs=None, voices: dict[str, Voice]
     catalogue = Catalogue()
     register_notes(catalogue, ears, settings.notes_dir, player, timings)
     register_journal(catalogue)
+    app_index = AppIndex(START_MENU_DIRS)  # vide hors Windows : les dossiers n'existent pas
+    try:
+        app_index.refresh()  # une fois au demarrage ; ensuite le rafraichissement se fait en arriere-plan
+    except OSError:
+        log.exception("index des applications impossible a construire, il reste vide")
+    if sys.platform == "win32":
+        from drvocal.system_audio import register_system_audio
+
+        register_system_audio(catalogue)
+        register_app_launcher(catalogue, app_index)
     store = default_store()
 
     voice = _make_claude_voice(settings, player, push)
@@ -268,7 +301,7 @@ async def amain(settings: Settings, screen, prefs=None, voices: dict[str, Voice]
             except Exception:
                 log.exception("journal des evenements en erreur")
 
-    brain = _make_brain(settings, on_search)
+    brain = _make_brain(settings, on_search, app_index)
     if brain is not None and settings.brain_provider == "ollama":  # rien a charger pour Claude
         warm = loop.create_task(_warm_up(settings))
         background.add(warm)
@@ -278,7 +311,7 @@ async def amain(settings: Settings, screen, prefs=None, voices: dict[str, Voice]
     def capture_follow_up():
         return ears.listen(timings.command_silence_ms, follow_up_ms, timings.command_max_ms)
 
-    assistant = Assistant(ears, detector, capture_command, lambda text: parse(text, settings),
+    assistant = Assistant(ears, detector, capture_command, lambda text: parse(text, settings, app_index.names()),
                           catalogue, player, speaker, notify=lambda text: push(SessionEvent("text", text)),
                           command_log=command_log, event_log=event_log,
                           wake_phrases=settings.wake_phrases if mode == "voice" else (),

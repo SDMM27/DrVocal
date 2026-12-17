@@ -24,6 +24,7 @@ Cela revient sur deux anti-objectifs de la conception d'origine (« il ne conver
 
 - Pas de modèle distant (API Claude, abonnement) dans cette version. Le cerveau est un composant isolé pour qu'un autre fournisseur puisse s'ajouter plus tard sans toucher au reste.
 - Pas d'actions déclenchées par le modèle de langage : il ne fait que répondre en texte. Seules les règles de `intent.py` exécutent des actions (le catalogue reste fermé, comme aujourd'hui).
+  - **Levé par la conception du 2026-12-17** : Claude Haiku choisit désormais une action du catalogue pour les phrases que les règles ne comprennent pas ; le catalogue reste fermé.
 - Pas de lecture complète de pages au-delà de ce que renvoie la recherche, pas de mémoire longue entre les sessions.
 - Pas de nouvelle voix téléchargée automatiquement.
 
