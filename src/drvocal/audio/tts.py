@@ -207,15 +207,15 @@ class Speaker:
         return self._fallback if isinstance(self._path, str) and self._fallback else Path(self._path)
 
     def _synth_part(self, text: str, cache: bool, voice: str | None = None) -> tuple[np.ndarray, int]:
-        voice = voice or self._path
-        if not isinstance(voice, str):
+        chosen: Path | str = voice or self._path
+        if not isinstance(chosen, str):
             return self._synth(text)
         # voix courante Piper (mode russe) : Piper sert aussi de repli
         can_fall_back = self._fallback is not None or not isinstance(self._path, str)
         if can_fall_back and time.monotonic() < self._offline_until:
             return self._synth(text)
         try:
-            return self._online(voice, text, cache=cache)
+            return self._online(chosen, text, cache=cache)
         except Exception as exc:
             if not can_fall_back:
                 raise
