@@ -72,6 +72,8 @@ TOOLS: list[dict] = [
           ("app",)),
     _tool("system.open_app", "Ouvrir une application du PC",
           {"app": "Nom de l'application"}, ("app",)),
+    _tool("mode.russian", "Passer en mode russe : l'assistant répond en russe pour que l'utilisateur pratique"),
+    _tool("mode.french", "Quitter le mode russe et revenir au français"),
 ]
 
 _SPOTIFY_NAMES = {"spotify", "musique", "la musique"}
