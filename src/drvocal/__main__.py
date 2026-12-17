@@ -285,7 +285,7 @@ async def amain(settings: Settings, screen, prefs=None, voices: dict[str, Voice]
     def capture_follow_up():
         return ears.listen(timings.command_silence_ms, follow_up_ms, timings.command_max_ms)
 
-    assistant = Assistant(ears, detector, capture_command, lambda text: parse(text, settings),
+    assistant = Assistant(ears, detector, capture_command, lambda text: parse(text, settings, app_index.names()),
                           catalogue, player, speaker, notify=lambda text: push(SessionEvent("text", text)),
                           command_log=command_log, event_log=event_log,
                           wake_phrases=settings.wake_phrases if mode == "voice" else (),
