@@ -22,6 +22,7 @@ def make_tray(**kwargs):
         return made[-1]
 
     kwargs.setdefault("open_journal", lambda: None)
+    kwargs.setdefault("open_settings", lambda: None)
     kwargs.setdefault("open_logs", lambda: None)
     return Tray(kwargs.pop("on_quit", lambda: None), icon_factory=factory, **kwargs), made
 
@@ -37,17 +38,18 @@ def test_icon_image_is_64x64_rgba():
 def test_menu_labels_and_separator():
     t, _ = make_tray()
     labels = [None if entry is None else entry[0] for entry in t.menu_spec()]
-    assert labels == ["Ouvrir le journal", "Ouvrir le dossier des journaux", None, "Quitter Dr Vocal"]
+    assert labels == ["Réglages…", "Ouvrir le journal", "Ouvrir le dossier des journaux", None, "Quitter Dr Vocal"]
 
 
 def test_menu_actions_call_callbacks():
     calls = []
     t, _ = make_tray(on_quit=lambda: calls.append("quit"), open_journal=lambda: calls.append("journal"),
+                     open_settings=lambda: calls.append("settings"),
                      open_logs=lambda: calls.append("logs"))
     for entry in t.menu_spec():
         if entry is not None:
             entry[1]()
-    assert calls == ["journal", "logs", "quit"]
+    assert calls == ["settings", "journal", "logs", "quit"]
 
 
 def test_start_and_stop_use_icon():
@@ -75,7 +77,7 @@ def test_extra_entries_come_first():
     t, _ = make_tray(extra=[voices, silent])
     spec = t.menu_spec()
     assert spec[:3] == [voices, silent, None]
-    assert spec[3][0] == tray.LABEL_JOURNAL
+    assert spec[3][0] == tray.LABEL_SETTINGS
 
 
 def test_pystray_menu_builds_checks_and_submenus():

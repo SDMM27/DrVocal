@@ -232,3 +232,72 @@ def test_assistant_menu_drives_assistant_in_loop():
         run()
     assert slot[0].voice == "tom" and slot[0].silent is True
     assert voice_menu.entries[1].checked() is True and silent.checked() is True
+
+
+def test_first_run_setup_launches_until_done(tmp_path):
+    from drvocal.__main__ import first_run_setup
+    from drvocal.prefs import Prefs
+
+    calls = []
+    path = tmp_path / "prefs.json"
+    assert first_run_setup(path, lambda: calls.append(1)) is True  # fermee sans terminer : revient au prochain lancement
+    assert first_run_setup(path, lambda: calls.append(2)) is True
+    Prefs(path).setup_done = True
+    assert first_run_setup(path, lambda: calls.append(3)) is False
+    assert calls == [1, 2]
+
+
+def test_first_run_setup_failure_never_blocks_startup(tmp_path):
+    from drvocal.__main__ import first_run_setup
+
+    def broken():
+        raise OSError("pas de pythonw")
+
+    assert first_run_setup(tmp_path / "prefs.json", broken) is True
+
+
+def _main_stopped_at_config(tmp_path, monkeypatch, launcher):
+    import drvocal.__main__ as app
+    from drvocal.config import ConfigError
+
+    monkeypatch.setenv("DRVOCAL_CONFIG_DIR", str(tmp_path / "cfg"))
+    monkeypatch.setenv("DRVOCAL_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setattr(app, "setup_logging", lambda: tmp_path / "log")
+    monkeypatch.setattr("drvocal.single_instance.acquire_single_instance", lambda: object())
+    monkeypatch.setattr(app, "migrate_from_checkout", lambda store: [])
+
+    def stop(*args, **kwargs):
+        raise ConfigError("stop")
+
+    monkeypatch.setattr(app, "load_config", stop)  # on s'arrete avant micro, ecran et icone
+    return app.main([], setup_launcher=launcher)
+
+
+def test_main_runs_setup_before_loading_config_on_first_run(tmp_path, monkeypatch):
+    calls = []
+    assert _main_stopped_at_config(tmp_path, monkeypatch, lambda: calls.append(1)) == 1
+    assert calls == [1]
+
+
+def test_main_skips_setup_once_done(tmp_path, monkeypatch):
+    from drvocal.prefs import Prefs
+
+    (tmp_path / "cfg").mkdir()
+    Prefs(tmp_path / "cfg" / "prefs.json").setup_done = True
+    calls = []
+    assert _main_stopped_at_config(tmp_path, monkeypatch, lambda: calls.append(1)) == 1
+    assert calls == []
+
+
+def test_spotify_not_registered_without_token(tmp_path, monkeypatch):
+    """Sans jeton, spotipy ouvrirait le navigateur a chaque lancement : Spotify reste desactive."""
+    import drvocal.actions_spotify as spotify
+    from drvocal.__main__ import _register_optional
+
+    def boom(*args, **kwargs):
+        raise AssertionError("Spotify ne doit pas etre construit sans jeton")
+
+    monkeypatch.setattr(spotify, "build_client", boom)
+    settings = load_config(tmp_path, store=SecretStore(tmp_path / "secrets"))
+    assert settings.spotify_client_id  # app par defaut
+    assert _register_optional(None, settings, None, None, set(), SecretStore(tmp_path / "secrets")) is None

@@ -27,6 +27,8 @@ from drvocal.spotify_aliases import Aliases
 log = logging.getLogger(__name__)
 
 REDIRECT_URI = "http://127.0.0.1:8888/callback"
+# Identifiant public de l'app Spotify de Dr Vocal (PKCE : ni secret ni cle a proteger) ; vide : chacun cree la sienne.
+DEFAULT_SPOTIFY_CLIENT_ID = "f27d20c79293421a9b97ec49acb95d3c"
 SCOPES = ("user-read-playback-state user-modify-playback-state "
           "user-follow-read user-top-read playlist-read-private "
           "user-library-read user-read-recently-played "

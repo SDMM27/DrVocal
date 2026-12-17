@@ -1,4 +1,4 @@
-"""Icone de la zone de notification : voix, mode silencieux, journal, dossier des journaux, quitter."""
+"""Icone de la zone de notification : voix, mode silencieux, reglages, journal, dossier des journaux, quitter."""
 from __future__ import annotations
 
 import logging
@@ -12,6 +12,7 @@ from PIL import Image, ImageDraw
 log = logging.getLogger("drvocal")
 
 TITLE = "Dr Vocal"
+LABEL_SETTINGS = "Réglages…"
 LABEL_JOURNAL = "Ouvrir le journal"
 LABEL_LOGS = "Ouvrir le dossier des journaux"
 LABEL_QUIT = "Quitter Dr Vocal"
@@ -66,6 +67,12 @@ def _open_logs() -> None:
     os.startfile(logs_dir())  # pyright: ignore[reportAttributeAccessIssue]
 
 
+def _default_open_settings() -> None:
+    from drvocal.setup import launch_setup
+
+    launch_setup(settings=True)
+
+
 def _default_open_journal() -> None:
     from drvocal.journal import launch_journal
 
@@ -116,11 +123,12 @@ class Tray:
     """Icone de notification. Un echec de creation est journalise et n'empeche jamais l'assistant de demarrer."""
 
     def __init__(self, on_quit: Callable[[], None], open_journal: Callable[[], None] | None = None,
-                 open_logs: Callable[[], None] | None = None,
+                 open_settings: Callable[[], None] | None = None, open_logs: Callable[[], None] | None = None,
                  icon_factory: Callable[[str, Image.Image, str, MenuSpec], Any] = _pystray_icon,
                  extra: MenuSpec | None = None) -> None:
         self._on_quit = on_quit
         self._open_journal = open_journal or _default_open_journal
+        self._open_settings = open_settings or _default_open_settings
         self._open_logs = open_logs or _open_logs
         self._icon_factory = icon_factory
         self._extra = list(extra or [])  # entrees de l'assistant (voix, mode silencieux), avant le journal
@@ -128,7 +136,8 @@ class Tray:
 
     def menu_spec(self) -> MenuSpec:
         head: MenuSpec = [*self._extra, None] if self._extra else []
-        return [*head, (LABEL_JOURNAL, self._open_journal), (LABEL_LOGS, self._open_logs), None, (LABEL_QUIT, self.quit)]
+        return [*head, (LABEL_SETTINGS, self._open_settings), (LABEL_JOURNAL, self._open_journal),
+                (LABEL_LOGS, self._open_logs), None, (LABEL_QUIT, self.quit)]
 
     def quit(self) -> None:
         self._on_quit()

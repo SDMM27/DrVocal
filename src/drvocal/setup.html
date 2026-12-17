@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-__SCRIPT_HASH__'; style-src 'unsafe-inline'; connect-src 'none'; img-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dr Vocal</title>
+<style>
+*{box-sizing:border-box}
+:root{--bg:#0f1115;--p1:#171a20;--p2:#20242c;--line:#2b2f36;--fg:#e6e6e6;--mut:#9aa0aa;--acc:#7cc4ff;--ok:#5cc46b;--ko:#ff6b6b;--warn:#ffb454}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:14px/1.45 "Segoe UI",sans-serif}
+body{display:flex;overflow:hidden}
+h2{font-size:28px;font-weight:300;letter-spacing:-.3px;margin:0 0 10px}
+body[data-mode=settings] h2{font-size:18px;font-weight:600}
+.lead{font-size:15px;margin:0 0 14px}.muted{color:var(--mut)}.sm{font-size:12.5px}
+button{font:inherit;border:0;border-radius:6px;padding:8px 16px;min-height:36px;cursor:pointer;color:var(--fg);background:var(--p2)}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible,summary:focus-visible,.opt:focus-within,.card:focus-within{outline:2px solid var(--acc);outline-offset:2px}
+.btn.pri,#next,#save{background:var(--acc);color:#0b1220;font-weight:600}
+.sec2{background:#3a3f4b}
+.tag{font-style:normal;font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;background:rgba(124,196,255,.16);color:var(--acc);margin-left:6px;vertical-align:middle}
+.tag.exp{background:rgba(255,180,84,.16);color:var(--warn)}
+.box{background:var(--p1);border:1px solid var(--line);border-radius:10px;padding:14px;margin:12px 0}
+.lbl{display:block;font-weight:600;margin-bottom:8px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px}.row.nowrap{flex-wrap:nowrap}
+.meter{height:12px;border-radius:99px;background:var(--p2);overflow:hidden}
+.meter i{display:block;height:100%;width:2%;background:linear-gradient(90deg,var(--ok),var(--warn));transition:width .1s}
+.note{border-left:3px solid var(--acc);background:rgba(124,196,255,.08);padding:8px 12px;border-radius:4px;margin:10px 0 0}
+.note.ok{border-color:var(--ok);background:rgba(92,196,107,.09)}.note.warn{border-color:var(--warn);background:rgba(255,180,84,.09)}
+.voices{display:grid;grid-template-columns:1fr 1fr;gap:8px}.wide{grid-column:1/-1}
+.opt,.card{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);background:var(--p2);border-radius:8px;padding:10px 12px;cursor:pointer;min-height:44px}
+.opt:has(input:checked),.card:has(input:checked){border-color:var(--acc);background:rgba(124,196,255,.12)}
+small{display:block;color:var(--mut);font-size:12.5px}
+input[type=radio]{accent-color:var(--acc);margin-top:3px}
+.choices{display:grid;gap:8px}.card{padding:14px}
+.keycap{min-width:220px;padding:12px 18px;font-size:16px;border:1px dashed var(--acc);background:var(--p2)}
+.keycap.wait{color:var(--acc);border-style:solid}
+.inp{width:100%;min-height:40px;padding:8px 10px;border-radius:6px;border:1px solid var(--line);background:var(--p2);color:var(--fg);font:inherit}
+.link{color:var(--acc);text-decoration:underline;background:none;padding:0;min-height:0;border-radius:0}
+.ok{color:var(--ok)}
+details summary{cursor:pointer;font-weight:600;min-height:28px}
+.steps{padding-left:20px;margin:10px 0 0}.steps li{margin:10px 0}
+.copy{display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap}code{background:var(--p2);padding:6px 10px;border-radius:4px;font-family:Consolas,monospace}
+.msg{min-height:22px;margin-top:8px}.msg.good{color:var(--ok)}.msg.bad{color:var(--ko)}
+.recap{list-style:none;padding:0;margin:0 0 14px;display:grid;gap:8px}
+.recap li{display:flex;gap:12px;align-items:center;background:var(--p1);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.recap li span:nth-child(2){flex:1}
+.recap .go{color:var(--acc);text-decoration:underline;background:none;padding:0;min-height:0}
+.dot{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-weight:700;background:var(--p2);color:var(--mut)}
+.recap li.ok{color:var(--fg)}.recap li.ok .dot{background:var(--ok);color:#0b1a0e}
+#toast{position:fixed;bottom:76px;left:50%;transform:translateX(-50%);background:#e6e6e6;color:#14161a;padding:8px 16px;border-radius:6px;opacity:0;transition:.2s;pointer-events:none}#toast.show{opacity:1}
+[hidden]{display:none!important}
+#rail{width:210px;flex:none;background:linear-gradient(180deg,#171c27,#0f1115);padding:20px 14px;display:flex;flex-direction:column;gap:4px;border-right:1px solid var(--line)}
+.logo{font-size:20px;font-weight:700;margin:0 6px 18px}.logo b{color:var(--acc)}
+#rail .it{display:flex;align-items:center;gap:10px;background:none;text-align:left;border-radius:8px;min-height:44px;color:var(--mut)}
+#rail .n{width:26px;height:26px;border-radius:50%;border:1.5px solid var(--line);display:grid;place-items:center;font-size:12px;flex:none}
+#rail .cur{color:var(--fg);background:var(--p2)}#rail .cur .n{border-color:var(--acc);color:var(--acc)}
+#rail .done .n{background:var(--ok);border-color:var(--ok);color:#0b1a0e;font-size:0}#rail .done .n:after{content:"✓";font-size:13px}
+#stage{flex:1;display:flex;flex-direction:column;min-width:0;height:100%}
+#prog{height:3px;background:var(--p2)}#progBar{height:100%;background:var(--acc);width:0;transition:width .3s}
+#scroll{flex:1;overflow:auto;padding:26px 32px}
+#content{max-width:620px;margin:0 auto}
+body[data-mode=settings] .sec{background:var(--p1);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:18px}
+body[data-mode=settings] .sec .box{background:var(--bg)}
+body[data-mode=settings] .lead{font-size:13.5px}
+.bar{display:flex;gap:10px;align-items:center;padding:12px 32px;border-top:1px solid var(--line);background:rgba(23,26,32,.95)}
+.bar .sp{flex:1}#skip,#prev,#cancel{background:none;color:var(--mut);text-decoration:underline}
+#next{border-radius:99px;padding:8px 24px}
+body[data-mode=settings] #wizbar,body[data-mode=settings] #prog,body[data-mode=settings] .w{display:none!important}
+body[data-mode=wizard] #setbar,body[data-mode=wizard] .s{display:none!important}
+@media(max-width:620px){body{flex-direction:column}#rail{width:auto;flex-direction:row;overflow:auto;padding:8px;align-items:center}.logo,#rail .it span:last-child{display:none}.logo{margin:0}#scroll{padding:18px 16px}.bar{padding:10px 16px}#stage{min-height:0}.voices{grid-template-columns:1fr}}
+</style>
+</head>
+<body data-mode="wizard">
+<nav id="rail" aria-label="Étapes"><div class="logo">Dr <b>Vocal</b></div>
+<button type="button" class="it w" data-nav="0"><span class="n">1</span><span>Bienvenue</span></button>
+<button type="button" class="it" data-nav="1"><span class="n w">2</span><span class="n s">♪</span><span>Micro et voix</span></button>
+<button type="button" class="it" data-nav="2"><span class="n w">3</span><span class="n s">⌨</span><span>Activation</span></button>
+<button type="button" class="it" data-nav="3"><span class="n w">4</span><span class="n s">♫</span><span>Spotify</span></button>
+<button type="button" class="it" data-nav="4"><span class="n w">5</span><span class="n s">?</span><span>Questions libres</span></button>
+<button type="button" class="it w" data-nav="5"><span class="n">6</span><span>Récapitulatif</span></button></nav>
+<div id="stage"><div id="prog"><div id="progBar"></div></div>
+<div id="scroll"><div id="content"><p class="muted w" id="progTxt" style="margin:0 0 6px"></p>
+<section class="sec" data-s="0" data-t="Bienvenue">
+ <h2>Bienvenue dans Dr Vocal</h2>
+ <p class="lead">Dr Vocal est ton assistant vocal en français : il pilote Spotify, prend des notes et répond à tes questions, sans que tu quittes ton jeu.</p>
+ <div class="note ok"><b>Ta voix reste chez toi.</b> L'audio de ton micro est traité sur ce PC et n'est jamais envoyé sur Internet. Seuls le texte que Dr Vocal prononce (voix en ligne) et le texte de tes questions libres (si tu actives cette option) sortent de ton PC.</div>
+ <p class="muted">La configuration prend environ deux minutes. Tu pourras tout modifier plus tard depuis l'icône de la barre des tâches (« Réglages… »).</p>
+</section>
+<section class="sec" data-s="1" data-t="Micro et voix">
+ <h2>Micro et voix</h2>
+ <div class="box"><label class="lbl">Niveau du micro</label>
+  <div class="meter"><i id="meterBar"></i></div>
+  <div class="row"><span class="muted" id="meterTxt">Parle pour tester</span></div>
+  <div class="note warn">Si tu utilises Discord avec ce micro, tes amis entendront aussi ce que tu dis à Dr Vocal.</div></div>
+ <div class="box"><label class="lbl">Voix de Dr Vocal</label>
+  <div class="voices" id="voices"></div>
+  <div class="row"><button class="btn sec2" id="listen" type="button">▶ Écouter</button><span class="muted" id="listenTxt" aria-live="polite"></span></div></div>
+</section>
+<section class="sec" data-s="2" data-t="Activation">
+ <h2>Comment réveiller Dr Vocal ?</h2>
+ <div class="choices">
+  <label class="card"><input type="radio" name="act" value="key" checked><span><b>Touche à maintenir</b> <em class="tag">Recommandé</em><small>Tu maintiens une touche ou un bouton de souris pendant que tu parles.</small></span></label>
+  <label class="card"><input type="radio" name="act" value="wake"><span><b>Mot de réveil « dis bolek »</b> <em class="tag exp">Expérimental</em><small>Mains libres, mais peut se déclencher par erreur ou te rater.</small></span></label>
+ </div>
+ <div id="keyPane" class="box"><label class="lbl">Touche ou bouton</label>
+  <button type="button" id="keyCap" class="keycap">Souris 5</button>
+  <div id="keyMsg" class="msg bad" aria-live="polite"></div>
+  <div class="note warn">Choisis une touche que tes jeux n'utilisent pas. Dr Vocal lit seulement son état : il n'envoie rien au jeu.</div></div>
+ <div id="wakePane" class="box" hidden><div class="note">Dis « <b>dis bolek</b> » puis ta demande. Fonction expérimentale : utilise de préférence un casque pour éviter les faux déclenchements.</div></div>
+</section>
+<section class="sec" data-s="3" data-t="Spotify">
+ <h2>Spotify <em class="tag">Facultatif</em></h2>
+ <p class="lead">Contrôle ta musique à la voix. Nécessite un compte Spotify Premium.</p>
+ <div class="box" id="spDefault" hidden><div class="row" style="margin-top:0"><button class="btn pri" id="spConnect" type="button">Connecter Spotify</button></div>
+  <p class="muted sm">Dr Vocal utilise l'app Spotify du développeur, limitée à quelques places : ton adresse e-mail Spotify doit y être ajoutée au préalable par le développeur. Si la connexion est refusée, utilise ta propre app ci-dessous.</p></div>
+ <div class="box" id="spStatus" hidden><div class="row" style="margin-top:0"><span class="ok">● <span id="spOkTxt"></span></span><button class="btn sec2" id="spDisconnect" type="button">Déconnecter</button></div></div>
+ <div id="spMsg" class="msg" aria-live="polite"></div>
+ <details class="box" id="spOwnBox"><summary>Utiliser ma propre app Spotify</summary>
+  <ol class="steps">
+   <li>Ouvre le <b>tableau de bord</b> <button type="button" class="link" id="spDash">developer.spotify.com/dashboard</button>.</li>
+   <li>Clique sur <b>Create app</b> et donne-lui un nom.</li>
+   <li>Copie l'adresse de redirection et colle-la dans « Redirect URI » :
+     <div class="copy"><code id="redirect"></code><button type="button" class="btn sec2" id="copyBtn">Copier</button></div></li>
+   <li>Copie le <b>Client ID</b> de ton app et colle-le ici :
+     <input class="inp" placeholder="Client ID (32 caractères)" id="cid" autocomplete="off"></li>
+   <li><button class="btn pri" id="spOwn" type="button">Connecter</button></li>
+  </ol></details>
+</section>
+<section class="sec" data-s="4" data-t="Questions libres">
+ <h2>Questions libres <em class="tag">Facultatif</em></h2>
+ <p class="lead">Pour que Dr Vocal réponde à n'importe quelle question, il utilise l'IA Claude via ta clé API Anthropic.</p>
+ <div class="box"><label class="lbl" for="key">Clé API Anthropic</label>
+  <div id="keySaved" hidden><div class="row" style="margin-top:0"><span class="ok">● <span id="keySavedTxt"></span></span><button class="btn sec2" id="keyRemove" type="button">Supprimer la clé</button></div></div>
+  <div class="row nowrap"><input class="inp" id="key" type="password" placeholder="sk-ant-…" autocomplete="off" spellcheck="false"><button class="btn sec2" id="eye" type="button" aria-label="Afficher la clé">👁</button><button class="btn pri" id="verify" type="button">Vérifier</button></div>
+  <div id="aiMsg" class="msg" aria-live="polite"></div>
+  <p class="sm"><button type="button" class="link" id="aiLink">Obtenir une clé (console.anthropic.com)</button></p>
+  <div class="note">Seul le <b>texte</b> de ta question est envoyé, jamais l'audio. L'usage est facturé au propriétaire de la clé.</div></div>
+</section>
+<section class="sec" data-s="5" data-t="Récapitulatif">
+ <h2>Tout est prêt</h2>
+ <ul class="recap" id="recap"></ul>
+ <div id="finishMsg" class="msg bad" aria-live="polite"></div>
+ <p class="muted">Tu pourras modifier tout cela plus tard : clic droit sur l'icône Dr Vocal dans la barre des tâches, puis « Réglages… ».</p>
+</section>
+</div></div>
+<div class="bar" id="wizbar"><button type="button" id="prev">Précédent</button><span class="sp"></span><button type="button" id="skip">Passer</button><button type="button" id="next">Suivant</button></div>
+<div class="bar" id="setbar"><span class="muted sm">Les changements s'appliquent au prochain lancement de Dr Vocal.</span><span class="sp"></span><button type="button" id="cancel">Fermer</button><button type="button" id="save">Enregistrer</button></div>
+</div><div id="toast" role="status"></div>
+<script>
+(function () {
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)); };
+  var S = { mode: "wizard", step: 0, voices: [], voice: null, act: "key", key: "mouse5", keyLabel: "Souris 5",
+            sp: { ok: false, name: "" }, spDefault: false, aiSaved: "", aiRemove: false, aiVerified: false,
+            micOn: false, micBusy: false, capturing: false };
+  var secs = $$(".sec"), N = secs.length;
+
+  // Tout texte variable (nom Spotify, erreurs) passe par textContent, jamais injecté comme HTML.
+  function api(name) {
+    var a = window.pywebview && window.pywebview.api, args = [].slice.call(arguments, 1);
+    if (!a || typeof a[name] !== "function") return Promise.resolve({ ok: false, error: "Interface indisponible." });
+    return Promise.resolve().then(function () { return a[name].apply(a, args); }).then(
+      function (r) { return r || { ok: false, error: "Réponse vide." }; },
+      function () { return { ok: false, error: "Erreur interne." }; });
+  }
+  function setMsg(el, text, kind) { el.className = "msg" + (kind ? " " + kind : ""); el.textContent = text || ""; }
+  function toast(t) { var x = $("#toast"); x.textContent = t; x.classList.add("show"); setTimeout(function () { x.classList.remove("show"); }, 2200); }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
+
+  function optional(i) { return i === 3 || i === 4; }
+  function recapRows() {
+    var v = S.voices.filter(function (x) { return x.key === S.voice; })[0];
+    return [
+      { step: 1, ok: true, text: "Voix : " + (v ? v.name : "par défaut") },
+      { step: 2, ok: true, text: S.act === "key" ? "Touche à maintenir : " + S.keyLabel : "Mot de réveil « dis bolek » (expérimental)" },
+      { step: 3, ok: S.sp.ok, text: S.sp.ok ? "Spotify connecté" + (S.sp.name ? " : " + S.sp.name : "") : "Spotify : passé" },
+      { step: 4, ok: !!(S.aiSaved || $("#key").value) && !S.aiRemove,
+        text: S.aiRemove ? "Questions libres : clé supprimée" : ($("#key").value ? (S.aiVerified ? "Questions libres : clé vérifiée" : "Questions libres : clé non vérifiée")
+              : (S.aiSaved ? "Questions libres : clé enregistrée" : "Questions libres : passé")) }
+    ];
+  }
+  function renderRecap() {
+    var ul = $("#recap"); ul.textContent = "";
+    recapRows().forEach(function (r) {
+      var li = el("li", r.ok ? "ok" : "skip");
+      li.appendChild(el("span", "dot", r.ok ? "✓" : "–")); li.appendChild(el("span", "", r.text));
+      var b = el("button", "go", "Modifier"); b.type = "button"; b.dataset.go = String(r.step); li.appendChild(b);
+      ul.appendChild(li);
+    });
+  }
+  function renderSpotify() {
+    $("#spDefault").hidden = !S.spDefault || S.sp.ok;
+    $("#spStatus").hidden = !S.sp.ok;
+    $("#spOkTxt").textContent = S.sp.ok ? "Connecté" + (S.sp.name ? " : " + S.sp.name : "") : "";
+    $("#spOwnBox").open = !S.spDefault || $("#spOwnBox").open;
+  }
+  function renderAi() {
+    $("#keySaved").hidden = !S.aiSaved || S.aiRemove;
+    $("#keySavedTxt").textContent = S.aiSaved ? "Clé enregistrée : " + S.aiSaved : "";
+  }
+  function micWanted() { return S.mode === "settings" || S.step === 1; }
+  function render() {
+    document.body.dataset.mode = S.mode;
+    secs.forEach(function (s, i) { s.hidden = S.mode === "wizard" ? i !== S.step : !(i >= 1 && i <= 4); });
+    $$("[data-nav]").forEach(function (n) { var i = +n.dataset.nav; n.classList.toggle("cur", i === S.step); n.classList.toggle("done", S.mode === "wizard" && i < S.step); });
+    $("#prev").hidden = S.step === 0; $("#skip").hidden = !optional(S.step);
+    $("#next").textContent = S.step === N - 1 ? "Lancer Dr Vocal" : "Suivant";
+    $("#progTxt").textContent = "Étape " + (S.step + 1) + " sur " + N + " · " + secs[S.step].dataset.t;
+    $("#progBar").style.width = ((S.step + 1) / N * 100) + "%";
+    if (S.step === 5) renderRecap();
+    $("#keyPane").hidden = S.act !== "key"; $("#wakePane").hidden = S.act === "key";
+    $("#keyCap").textContent = S.capturing ? "Appuie sur la touche ou le bouton…" : S.keyLabel;
+    $("#keyCap").classList.toggle("wait", S.capturing);
+    renderSpotify(); renderAi();
+    if (micWanted()) micStart(); else micStop();
+  }
+  function go(i) {
+    S.step = Math.max(0, Math.min(N - 1, i)); render();
+    if (S.mode === "settings") secs[S.step].scrollIntoView({ behavior: "smooth", block: "start" });
+    else $("#scroll").scrollTop = 0;
+  }
+
+  // Micro : niveau relu 10 fois par seconde tant que la page le demande.
+  var micTimer = null;
+  function micStart() {
+    if (S.micOn) return;
+    S.micOn = true;
+    api("mic_start").then(function (r) {
+      if (!S.micOn) { api("mic_stop"); return; }
+      if (!r.ok) { S.micOn = false; $("#meterTxt").textContent = r.error || "Micro introuvable ou occupé"; return; }
+      micTimer = setInterval(function () {
+        if (S.micBusy) return;
+        S.micBusy = true;
+        api("mic_level").then(function (m) {
+          S.micBusy = false;
+          if (!S.micOn) return;
+          if (!m.ok) { $("#meterTxt").textContent = m.error || "Micro introuvable ou occupé"; return; }
+          var v = Math.max(0, Math.min(1, +m.level || 0));
+          $("#meterBar").style.width = Math.max(2, v * 100) + "%";
+          $("#meterTxt").textContent = v > 0.15 ? "Je t’entends bien." : "Parle pour tester";
+        });
+      }, 100);
+    });
+  }
+  function micStop() {
+    if (!S.micOn) return;
+    S.micOn = false;
+    if (micTimer) { clearInterval(micTimer); micTimer = null; }
+    api("mic_stop"); $("#meterBar").style.width = "2%";
+  }
+
+  function renderVoices() {
+    var box = $("#voices"); box.textContent = "";
+    S.voices.forEach(function (v) {
+      var label = el("label", "opt" + (v.online ? "" : " wide"));
+      var inp = document.createElement("input"); inp.type = "radio"; inp.name = "voice"; inp.value = v.key; inp.checked = v.key === S.voice;
+      var span = el("span"); var b = el("b", "", v.online ? v.name : "Voix locale : " + v.name); span.appendChild(b);
+      if (v.default) span.appendChild(el("em", "tag", "Par défaut"));
+      span.appendChild(el("small", "", v.online ? "En ligne · Internet requis" : "Hors ligne · qualité moindre"));
+      label.appendChild(inp); label.appendChild(span); box.appendChild(label);
+    });
+    if (!S.voices.length) box.appendChild(el("p", "muted", "Aucune voix disponible."));
+  }
+
+  var previewTimer = null;
+  function preview() {
+    var txt = $("#listenTxt"); if (!S.voice) return;
+    txt.className = "muted"; txt.textContent = "Lecture…";
+    api("preview_voice", S.voice).then(function (r) {
+      if (!r.ok) { txt.className = "msg bad"; txt.textContent = r.error || "Lecture impossible."; return; }
+      clearInterval(previewTimer);
+      previewTimer = setInterval(function () {
+        api("preview_status").then(function (p) {
+          if (p.state === "playing") return;
+          clearInterval(previewTimer);
+          if (p.state === "error") { txt.className = "msg bad"; txt.textContent = p.error || "Lecture impossible."; }
+          else { txt.className = "muted"; txt.textContent = ""; }
+        });
+      }, 300);
+    });
+  }
+
+  // Capture de la touche : clavier (event.code -> nom) ou bouton de souris ; le serveur valide.
+  var NAMES = { Space: "space", Enter: "enter", Tab: "tab", Escape: "esc", Backspace: "backspace", Insert: "insert", Delete: "delete",
+    Home: "home", End: "end", PageUp: "pageup", PageDown: "pagedown", ArrowLeft: "left", ArrowUp: "up", ArrowRight: "right", ArrowDown: "down" };
+  var BUTTONS = { 0: "mouse1", 1: "mouse3", 2: "mouse2", 3: "mouse4", 4: "mouse5" };
+  function keyName(ev) {
+    var c = ev.code || "", m;
+    if ((m = /^Key([A-Z])$/.exec(c))) return m[1].toLowerCase();
+    if ((m = /^Digit(\d)$/.exec(c))) return m[1];
+    if ((m = /^F(\d{1,2})$/.exec(c))) return "f" + m[1];
+    return NAMES[c] || c.toLowerCase();
+  }
+  function captureKey() {
+    if (S.capturing) return;
+    S.capturing = true; setMsg($("#keyMsg"), ""); render();
+    var done = function (ev, name) {
+      ev.preventDefault(); ev.stopPropagation();
+      document.removeEventListener("keydown", onKey, true); document.removeEventListener("mousedown", onMouse, true);
+      api("check_key", name).then(function (r) {
+        S.capturing = false;
+        if (r.ok) { S.key = r.name; S.keyLabel = r.label; setMsg($("#keyMsg"), ""); }
+        else setMsg($("#keyMsg"), r.error || "Touche refusée.", "bad");
+        render();
+      });
+    };
+    var onKey = function (ev) { if (!ev.repeat) done(ev, keyName(ev)); else ev.preventDefault(); };
+    var onMouse = function (ev) { done(ev, BUTTONS[ev.button] || "mouse" + (ev.button + 1)); };
+    setTimeout(function () { document.addEventListener("keydown", onKey, true); document.addEventListener("mousedown", onMouse, true); }, 50);
+  }
+  // Boutons latéraux de la souris : jamais de navigation dans la fenêtre.
+  ["mousedown", "mouseup", "auxclick"].forEach(function (t) {
+    document.addEventListener(t, function (ev) { if (ev.button === 3 || ev.button === 4) ev.preventDefault(); }, true);
+  });
+
+  function copyText(text) {
+    var t = document.createElement("textarea"); t.value = text; t.style.position = "fixed"; t.style.opacity = "0";
+    document.body.appendChild(t); t.select();
+    var ok = false; try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+    document.body.removeChild(t); return ok;
+  }
+
+  // Spotify : la connexion se fait dans le navigateur ; on relit l'état toutes les secondes.
+  var spTimer = null;
+  function pollSpotify() {
+    clearInterval(spTimer);
+    spTimer = setInterval(function () {
+      api("spotify_status").then(function (s) {
+        if (s.state === "connecting") return;
+        clearInterval(spTimer); setSpBusy(false);
+        S.sp = { ok: !!s.connected, name: s.name || "" };
+        if (s.state === "error") setMsg($("#spMsg"), s.error || "Connexion impossible.", "bad");
+        else if (s.connected) setMsg($("#spMsg"), "✓ Spotify est connecté.", "good");
+        render();
+      });
+    }, 1000);
+  }
+  function setSpBusy(b) { $("#spConnect").disabled = b; $("#spOwn").disabled = b; }
+  function connectSpotify(cid) {
+    setMsg($("#spMsg"), "Ouverture du navigateur… termine la connexion dans la fenêtre Spotify.");
+    setSpBusy(true);
+    api("spotify_connect", cid).then(function (r) {
+      if (!r.ok) { setSpBusy(false); setMsg($("#spMsg"), r.error || "Connexion impossible.", "bad"); return; }
+      pollSpotify();
+    });
+  }
+
+  function verifyKey() {
+    var m = $("#aiMsg"), v = $("#key").value;
+    if (!v.trim()) { setMsg(m, "Colle d'abord ta clé.", "bad"); return; }
+    setMsg(m, "Vérification…"); $("#verify").disabled = true;
+    api("verify_anthropic", v).then(function (r) {
+      $("#verify").disabled = false; S.aiVerified = !!r.ok;
+      if (r.ok) setMsg(m, "✓ Clé valide : Dr Vocal peut répondre à tes questions.", "good");
+      else setMsg(m, "✕ " + (r.error || "Vérification impossible."), "bad");
+    });
+  }
+
+  function payload() {
+    var p = { voice: S.voice, wake_mode: S.act, push_to_talk_key: S.key, anthropic_remove: S.aiRemove };
+    var k = $("#key").value; if (k.trim()) p.anthropic_key = k;
+    return p;
+  }
+  function afterSave() {
+    $("#key").value = ""; S.aiVerified = false; S.aiRemove = false; setMsg($("#aiMsg"), "");
+    return api("state").then(function (st) { if (st.ok) { S.aiSaved = st.anthropic || ""; render(); } });
+  }
+  function submit(finish) {
+    var msg = $("#finishMsg"); setMsg(msg, "");
+    api(finish ? "finish" : "save", payload()).then(function (r) {
+      if (!r.ok) { if (finish) setMsg(msg, r.error || "Enregistrement impossible.", "bad"); else toast(r.error || "Enregistrement impossible."); return; }
+      if (finish) return;  // la fenêtre se ferme côté Python
+      afterSave().then(function () { toast("Enregistré. Les changements s'appliquent au prochain lancement."); });
+    });
+  }
+
+  document.addEventListener("click", function (e) {
+    var t = e.target.closest("button,[data-nav]"); if (!t) return;
+    if (t.dataset.go) go(+t.dataset.go);
+    if (t.dataset.nav !== undefined) go(+t.dataset.nav);
+    switch (t.id) {
+      case "prev": go(S.step - 1); break;
+      case "next": if (S.step === N - 1) submit(true); else go(S.step + 1); break;
+      case "skip": go(S.step + 1); break;
+      case "save": submit(false); break;
+      case "cancel": api("close_window"); break;
+      case "listen": preview(); break;
+      case "keyCap": captureKey(); break;
+      case "spConnect": connectSpotify(""); break;
+      case "spOwn":
+        var cid = $("#cid").value.trim();
+        if (!cid) setMsg($("#spMsg"), "Colle d'abord le Client ID de ton app.", "bad"); else connectSpotify(cid);
+        break;
+      case "spDisconnect":
+        api("spotify_disconnect").then(function (r) {
+          if (r.ok) { S.sp = { ok: false, name: "" }; setMsg($("#spMsg"), ""); render(); } else setMsg($("#spMsg"), r.error || "Impossible de déconnecter.", "bad");
+        });
+        break;
+      case "spDash": api("open_link", "spotify_dashboard"); break;
+      case "aiLink": api("open_link", "anthropic"); break;
+      case "copyBtn":
+        t.textContent = copyText($("#redirect").textContent) ? "Copié ✓" : "Copie impossible";
+        setTimeout(function () { t.textContent = "Copier"; }, 1500); break;
+      case "eye": var k = $("#key"); k.type = k.type === "password" ? "text" : "password"; break;
+      case "verify": verifyKey(); break;
+      case "keyRemove": S.aiRemove = true; render(); setMsg($("#aiMsg"), "La clé sera supprimée à l'enregistrement."); break;
+    }
+  });
+  document.addEventListener("change", function (e) {
+    var t = e.target;
+    if (t.name === "voice") S.voice = t.value;
+    if (t.name === "act") S.act = t.value;
+    render();
+  });
+  $("#key").addEventListener("input", function () { S.aiVerified = false; S.aiRemove = false; renderAi(); });
+  window.addEventListener("beforeunload", function () { api("mic_stop"); });
+
+  var started = false;
+  function init() {
+    if (started) return;
+    started = true;
+    api("state").then(function (st) {
+      if (!st.ok) { toast(st.error || "Lecture des réglages impossible."); st = { voices: [] }; }
+      S.mode = st.mode === "settings" ? "settings" : "wizard";
+      S.voices = st.voices || []; S.voice = st.voice || null;
+      S.act = st.wake_mode === "wake" ? "wake" : "key";
+      if (st.push_to_talk_key) { S.key = st.push_to_talk_key; S.keyLabel = st.key_label || st.push_to_talk_key; }
+      S.spDefault = !!st.spotify_default; S.sp = { ok: !!st.spotify_connected, name: st.spotify_name || "" };
+      S.aiSaved = st.anthropic || "";
+      $("#redirect").textContent = st.redirect_uri || "";
+      $$("input[name=act]").forEach(function (r) { r.checked = r.value === S.act; });
+      renderVoices(); S.step = S.mode === "settings" ? 1 : 0; render();
+    });
+  }
+  window.addEventListener("pywebviewready", init);
+  if (window.pywebview && window.pywebview.api) init();
+  render();
+})();
+</script></body></html>

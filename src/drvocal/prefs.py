@@ -1,4 +1,4 @@
-"""Preferences changees a la voix ou depuis l'icone (voix, mode silencieux), gardees entre deux lancements."""
+"""Preferences changees a la voix, depuis l'icone ou l'assistant de configuration, gardees entre deux lancements."""
 import json
 import logging
 from pathlib import Path
@@ -45,4 +45,13 @@ class Prefs:
     @silent.setter
     def silent(self, value: bool) -> None:
         self._data["silent"] = bool(value)
+        self._save()
+
+    @property
+    def setup_done(self) -> bool:
+        return self._data.get("setup_done") is True
+
+    @setup_done.setter
+    def setup_done(self, value: bool) -> None:
+        self._data["setup_done"] = bool(value)
         self._save()
