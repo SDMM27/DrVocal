@@ -92,7 +92,8 @@ class ClaudeBrain:
                         self._on_search(str((block.input or {}).get("query", "")))
                 elif block.type == "web_search_tool_result" and not isinstance(block.content, list):
                     unverified = True  # objet d'erreur (web_search_tool_result_error) au lieu des resultats
-            if response.stop_reason == "pause_turn" and pauses < MAX_PAUSES:
+            has_call = known is not None and any(b.type == "tool_use" for b in response.content)
+            if response.stop_reason == "pause_turn" and pauses < MAX_PAUSES and not has_call:
                 pauses += 1
                 messages = [*messages, {"role": "assistant", "content": response.content}]
                 continue
@@ -105,7 +106,7 @@ class ClaudeBrain:
         answer = clean("".join(b.text for b in response.content if b.type == "text"))
         if not answer:
             raise BrainUnavailable("reponse vide")
-        if follow_up and answer == IGNORE_MARK:
+        if follow_up and IGNORE_MARK in answer.lower():
             return IGNORED
         if unverified:
             answer = UNVERIFIED + answer[:1].lower() + answer[1:]

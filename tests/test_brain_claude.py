@@ -184,3 +184,14 @@ async def test_acts_flag_and_no_action_tools_without_known():
     assert not brain.acts and _acting(FakeClient()).acts
     await brain.ask("x", [])
     assert client.calls[0]["tools"] == [SEARCH_TOOL]
+
+
+async def test_pause_turn_with_tool_use_returns_the_intents():
+    client = FakeClient(_reply(_tool("spotify_pause", {}), stop="pause_turn"))
+    reply = await _acting(client).ask("x", [])
+    assert reply.intents == (Intent("spotify.pause", {}),) and len(client.calls) == 1
+
+
+@pytest.mark.parametrize("answer", ["<ignorer>.", "<ignorer> bla", "Euh <ignorer>"])
+async def test_follow_up_ignore_tolerates_chatter(answer):
+    assert await _acting(FakeClient(_reply(_text(answer)))).ask("bla", [], follow_up=True) is IGNORED
