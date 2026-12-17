@@ -421,9 +421,10 @@ def test_enter_russian_mode(text, settings):
     assert parse(text, settings) == Intent("mode.russian", {})
 
 
-@pytest.mark.parametrize("text", ["давай по-французски", "давай по французски", "хватит по русски", "Давай по-французски!", "говори по-французски",
+@pytest.mark.parametrize("text", ["давай по-французски", "Давай по-французски!", "говори по-французски",
                                   "хватит по-русски", "выйди из русского режима", "французский режим",
-                                  "on arrête le russe", "reparle français", "mode français"])
+                                  "on arrête le russe", "reparle français", "mode français",
+                                  "давай по французски", "хватит по русски"])
 def test_leave_russian_mode(text, settings):
     assert parse(text, settings) == Intent("mode.french", {})
 
