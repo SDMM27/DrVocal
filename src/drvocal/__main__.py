@@ -316,7 +316,8 @@ async def amain(settings: Settings, screen, prefs=None, voices: dict[str, Voice]
                           command_log=command_log, event_log=event_log,
                           wake_phrases=settings.wake_phrases if mode == "voice" else (),
                           verify_wake=verify_wake, talk=settings.talk, brain=brain, prefs=prefs, voices=voices,
-                          capture_follow_up=capture_follow_up if mode == "voice" and follow_up_ms > 0 else None)
+                          capture_follow_up=capture_follow_up if mode == "voice" and follow_up_ms > 0 else None,
+                          set_language=lambda lang: setattr(transcriber, "language", lang))
     if slot is not None:
         slot.append(assistant)
     try:

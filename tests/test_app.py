@@ -1100,3 +1100,82 @@ async def test_acting_brain_plain_str_is_spoken():
     assistant, _, speaker = talking(["qui a gagné en 2014"], brain=brain)
     await run_assistant(assistant)
     assert speaker.said == ["L'Allemagne."]
+
+
+class RussianSpeaker(TalkingSpeaker):
+    """Note la voix (russe ou non) active au moment de chaque phrase."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.russian = False
+        self.voices_used: list[tuple[bool, str]] = []
+
+    def set_russian(self, on: bool) -> None:
+        self.russian = on
+
+    async def say(self, text: str) -> None:
+        await super().say(text)
+        self.voices_used.append((self.russian, text))
+
+
+def russian_assistant(texts, intents, brain, languages):
+    ears, _ = make_ears([WAKE, SPEECH, *SILENCE_END, *GAP], texts)
+    speaker = RussianSpeaker()
+    mapping = iter(intents)
+    assistant = Assistant(ears, Detector(), voice_capture(ears), lambda text: next(mapping, None), FakeCatalogue(),
+                          Player(), speaker, talk=True, brain=brain, set_language=languages.append)
+    return assistant, speaker
+
+
+async def test_russian_mode_switches_language_brain_and_voice():
+    languages: list[str] = []
+    brain = FakeBrain()
+    assistant, speaker = russian_assistant(["parlons russe"], [Intent("mode.russian", {})], brain, languages)
+    await run_assistant(assistant)
+    assert languages == ["ru"] and brain.russian is True and assistant.russian is True
+    assert speaker.voices_used == [(True, "Давай поговорим по-русски.")]
+
+
+async def test_russian_mode_refused_without_brain():
+    languages: list[str] = []
+    assistant, speaker = russian_assistant(["parlons russe"], [Intent("mode.russian", {})], None, languages)
+    await run_assistant(assistant)
+    assert languages == [] and assistant.russian is False and speaker.russian is False
+    assert speaker.said == ["Le mode russe a besoin d'internet."]
+
+
+async def test_french_exit_reverts_before_speaking():
+    languages: list[str] = []
+    brain = FakeBrain()
+    assistant, speaker = russian_assistant(["a", "b"], [Intent("mode.russian", {}), Intent("mode.french", {})],
+                                           brain, languages)
+    assistant._apply_russian(True)
+    await assistant._run_setting(Intent("mode.french", {}), "b", None, None)
+    assert languages == ["ru", "fr"] and brain.russian is False and assistant.russian is False
+    assert speaker.voices_used == [(False, "On repasse en français.")]
+
+
+async def test_french_exit_outside_mode_says_already_french():
+    languages: list[str] = []
+    assistant, speaker = russian_assistant(["x"], [Intent("mode.french", {})], FakeBrain(), languages)
+    await run_assistant(assistant)
+    assert languages == [] and speaker.said == ["Je parle déjà français."]
+
+
+async def test_haiku_mode_french_reverts_before_reply_text():
+    languages: list[str] = []
+    brain = FakeBrain(BrainReply(text="D'accord.", intents=[Intent("mode.french", {})]), acts=True)
+    assistant, speaker = russian_assistant(["quelque chose"], [None], brain, languages)
+    assistant._apply_russian(True)
+    await run_assistant(assistant)
+    assert languages == ["ru", "fr"]
+    assert speaker.voices_used == [(False, "On repasse en français."), (False, "D'accord.")]
+
+
+async def test_haiku_mode_intents_never_reach_catalogue():
+    brain = FakeBrain(BrainReply(text="", intents=[Intent("mode.russian", {})]), acts=True)
+    languages: list[str] = []
+    assistant, speaker = russian_assistant(["quelque chose"], [None], brain, languages)
+    catalogue = assistant._catalogue
+    await run_assistant(assistant)
+    assert catalogue.ran == [] and languages == ["ru"]

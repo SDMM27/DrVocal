@@ -270,6 +270,7 @@ class Assistant:
         capture_follow_up: Callable[[], Awaitable[str | None]] | None = None,
         conversation: Conversation | None = None,
         wait_cue_s: float = WAIT_CUE_S,
+        set_language: Callable[[str], None] | None = None,
     ) -> None:
         self._ears = ears
         self._detector = detector
@@ -287,6 +288,8 @@ class Assistant:
         self._capture_follow_up = capture_follow_up  # fenetre de suite sans mot de reveil (mode voix)
         self._conversation = conversation or Conversation()
         self._wait_cue_s = wait_cue_s
+        self._set_language = set_language  # langue d'ecoute du transcripteur ; None : inchangee
+        self._russian = False  # mode russe, jamais conserve dans les preferences
         self._notify = notify
         self._command_log = command_log
         self._event_log = event_log
@@ -296,6 +299,21 @@ class Assistant:
         self._rewoke = False  # reveil entendu pendant l'enregistrement, a verifier apres transcription
         self._restart = asyncio.Event()
         self._tasks: set[asyncio.Task] = set()
+
+    @property
+    def russian(self) -> bool:
+        return self._russian
+
+    def _apply_russian(self, on: bool) -> None:
+        """Bascule ecoute, cerveau et voix ensemble."""
+        self._russian = on
+        if self._set_language is not None:
+            self._set_language("ru" if on else "fr")
+        if self._brain is not None:
+            self._brain.russian = on
+        set_russian = getattr(self._speaker, "set_russian", None)
+        if set_russian is not None:
+            set_russian(on)
 
     async def run(self) -> None:
         await self._ears.pump(self._on_frame)
@@ -514,17 +532,32 @@ class Assistant:
     async def _run_actions(self, reply: BrainReply, text: str, audio: np.ndarray | None,
                            stt_ms: int | None) -> None:
         for intent in reply.intents:  # dans l'ordre
-            await self._run_action(intent, text, audio, stt_ms, via="haiku")
+            if intent.action.startswith("mode."):
+                await self._run_setting(intent, text, audio, stt_ms)  # jamais le catalogue
+            else:
+                await self._run_action(intent, text, audio, stt_ms, via="haiku")
         await self._speak(reply.text)
 
     async def _run_setting(self, intent: Intent, text: str, audio: np.ndarray | None, stt_ms: int | None) -> None:
-        """Voix et mode silencieux : regles propres a l'assistant, hors du catalogue d'actions."""
+        """Voix, mode silencieux et mode russe : regles propres a l'assistant, hors du catalogue d'actions."""
         ok, reply = True, None
         if intent.action == "mode.silent":
             self.set_silent(True)
         elif intent.action == "mode.speak":
             self.set_silent(False)
             reply = "Je reparle."
+        elif intent.action == "mode.russian":
+            if self._brain is None:
+                ok, reply = False, "Le mode russe a besoin d'internet."  # sans cerveau, pas de conversation
+            else:
+                self._apply_russian(True)  # d'abord la bascule : la phrase est lue par la voix russe
+                reply = "Давай поговорим по-русски."
+        elif intent.action == "mode.french":
+            if self._russian:
+                self._apply_russian(False)  # d'abord le retour : la phrase est lue par la voix francaise
+                reply = "On repasse en français."
+            else:
+                reply = "Je parle déjà français."
         else:
             keys = sorted(self._voices)
             if intent.action == "voice.next" and keys:

@@ -273,6 +273,10 @@ Les commandes sont analysées par des règles (accents et majuscules ignorés), 
   - « importe mes sessions Claude » : ouvre dans l'app Claude les sessions lancées à la voix
 - **Synonymes** : tout énoncé entier défini dans `[synonyms]`.
 
+### Mode russe
+
+Pour pratiquer le russe et traduire des phrases. Dis « parlons russe » ou « mode russe » (ou demande-le à Dr Vocal) : il t'écoute alors en russe, répond en russe avec une voix russe et traduit sur demande. Pour revenir, dis « давай по-французски » ou « on repasse en français ». Le mode demande le modèle de langage en ligne (sans lui, Dr Vocal refuse) et n'est pas conservé : au redémarrage, Dr Vocal parle de nouveau français.
+
 ### Deuxième écran et sessions Claude
 
 Une petite fenêtre, placée sur `second_screen_index` et qui ne prend jamais le focus, affiche les messages de Dr Vocal et de Claude Code (« lancée », « finie », « attend ta réponse », « arrêtée », « N sessions Claude à importer »...) et les erreurs. Elle apparaît quand il y a quelque chose à montrer.
