@@ -285,3 +285,20 @@ def test_set_top_level_ignores_list_lines_starting_with_bracket():
     out = setup.set_top_level(text, {"wake_mode": "key"})
     assert out.index('wake_mode = "key"') < out.index("[discord]")
     assert tomllib.loads(out)["wake_mode"] == "key"
+
+
+def test_preview_voice_interrupts_the_current_preview(tmp_path, monkeypatch):
+    bridge = setup._Bridge(False, tmp_path, tmp_path, store=None)
+    monkeypatch.setattr(bridge, "_voices", lambda: ({"a": object(), "b": object()}, "a"))
+    started, stops = [], []
+    monkeypatch.setattr(bridge, "_speak", lambda voice, gen: started.append(gen))
+    monkeypatch.setattr(setup, "_stop_playback", lambda: stops.append(True))
+
+    assert bridge.preview_voice("a")["ok"]
+    assert bridge.preview_voice("b")["ok"]  # plus de refus "lecture deja en cours"
+
+    assert stops == [True]
+    assert bridge.preview_status()["state"] == "playing"
+    assert bridge._preview_gen == 2
+    assert bridge.preview_stop()["ok"]
+    assert bridge.preview_status()["state"] == "idle"

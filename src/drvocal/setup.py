@@ -261,6 +261,16 @@ def _already_open() -> bool:
     return ctypes.get_last_error() == _ERROR_ALREADY_EXISTS
 
 
+
+def _stop_playback() -> None:
+    """Coupe l'apercu en cours de lecture."""
+    try:
+        import sounddevice as sd
+
+        sd.stop()
+    except Exception:
+        log.debug("arret de la lecture impossible", exc_info=True)
+
 class _Bridge:
     """Seul objet expose a la page : chaque methode renvoie un dict et ne laisse jamais passer d'exception.
 
@@ -278,6 +288,7 @@ class _Bridge:
         self._stream: Any = None
         self._level = 0.0
         self._preview: dict = {"state": "idle", "error": ""}
+        self._preview_gen = 0  # chaque lecture a son numero : une nouvelle coupe l'ancienne
         self._spotify: dict = {"state": "idle", "error": "", "name": ""}
 
     def _attach(self, window: Any) -> None:
@@ -396,16 +407,19 @@ class _Bridge:
             if voice is None:
                 return {"ok": False, "error": "Voix inconnue."}
             with self._lock:
-                if self._preview["state"] == "playing":
-                    return {"ok": False, "error": "Une lecture est déjà en cours."}
+                interrupt = self._preview["state"] == "playing"
+                self._preview_gen += 1
+                gen = self._preview_gen
                 self._preview = {"state": "playing", "error": ""}
-            threading.Thread(target=self._speak, args=(voice,), name="drvocal-preview", daemon=True).start()
+            if interrupt:
+                _stop_playback()
+            threading.Thread(target=self._speak, args=(voice, gen), name="drvocal-preview", daemon=True).start()
             return {"ok": True}
         except Exception:
             log.exception("lecture de la voix impossible")
             return {"ok": False, "error": "Lecture impossible."}
 
-    def _speak(self, voice) -> None:
+    def _speak(self, voice, gen: int) -> None:
         import asyncio
 
         from drvocal.audio.tts import Speaker, edge_synth
@@ -426,6 +440,8 @@ class _Bridge:
             import sounddevice as sd
 
             played.append(True)
+            if gen != self._preview_gen:  # une autre voix a ete choisie pendant la synthese
+                return
             sd.play(audio, rate)
             sd.wait()
 
@@ -438,7 +454,15 @@ class _Bridge:
             log.exception("lecture de la voix impossible")
             error = "Impossible de lire cette voix."
         with self._lock:
-            self._preview = {"state": "error" if error else "idle", "error": error}
+            if gen == self._preview_gen:
+                self._preview = {"state": "error" if error else "idle", "error": error}
+
+    def preview_stop(self) -> dict:
+        with self._lock:
+            self._preview_gen += 1
+            self._preview = {"state": "idle", "error": ""}
+        _stop_playback()
+        return {"ok": True}
 
     def preview_status(self) -> dict:
         return {"ok": True, **self._preview}
