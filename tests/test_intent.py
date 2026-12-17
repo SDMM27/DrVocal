@@ -400,3 +400,16 @@ def test_app_and_volume_phrasings(text, action, args, settings):
 
 def test_open_unknown_app_stays_play(settings):
     assert parse("ouvre Steam", settings) == Intent("spotify.play", {"query": "Steam"})
+
+
+@pytest.mark.parametrize("text", [
+    "descends dans le salon general", "baisse la lumiere", "monte le chauffage", "monte les escaliers",
+    "baisse le son de ma playlist",
+])
+def test_bare_volume_verbs_on_unknown_target_are_not_app_volume(text, settings):
+    assert parse(text, settings, _APPS) is None
+
+
+def test_bare_step_on_alias_and_game(settings):
+    assert parse("baisse le navigateur", settings) == Intent("system.app_volume", {"app": "le navigateur", "step": "down"})
+    assert parse("monte mon jeu de 5", settings) == Intent("system.app_volume", {"app": "mon jeu", "step": "up", "amount": "5"})

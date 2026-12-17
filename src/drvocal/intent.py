@@ -101,10 +101,12 @@ _VOLUME_DOWN = _rx(r"^(?:(?:baisse|diminue|descends|redescends) (?:un peu |encor
 _PCT = r"\s*(?:%|pour\s*cent)?"
 _APP_LEVEL = _rx(rf"^(?:mets|met|regle) (?:le )?(?:son|volume) (?:de |du |d')(.+?) (?:a|sur|au niveau) (\d{{1,3}}){_PCT}$")
 _APP_STEP = _rx(r"^(monte|augmente|remonte|baisse|diminue|descends|redescends) (?:un peu |encore )?"
-                rf"(?:(?:le )?(?:son|volume) (?:(?:de|du|des) |d')?)?(.+?)(?: de (\d{{1,3}}){_PCT})?$")
+                rf"((?:le )?(?:son|volume) (?:(?:de|du|des) |d')?)?(.+?)(?: de (\d{{1,3}}){_PCT})?$")
 _APP_MUTE = _rx(r"^(?:(coupe|mute|desactive)|(remets|reactive|retablis|rends)) (?:le )?(?:son|volume) (?:de |du |d')(.+)$")
 _UP_VERBS = {"monte", "augmente", "remonte"}
 _NOT_APP = re.compile(r"^(?:spotify|(?:la )?musique|(?:le )?(?:son|volume)|\d+|un peu|encore|plus|moins)(?:\s|$)")
+_PLAYLIST_TARGET = re.compile(r"^(?:ma|mes|la|une) playlists?(?:\s|$)")
+_GAME_TARGETS = {"jeu", "le jeu", "mon jeu"}
 _OPEN_APP = _rx(r"^(?:ouvre|lance|demarre)(?:~moi)? (?:l'application |l'appli |le logiciel )?(.+)$")
 # Forme polie devant un verbe de volume ou d'ouverture : "tu peux monter le volume de 5".
 _POLITE_ACTION = _rx(r"^(?:est~ce que )?(?:tu peux|peux~tu|tu pourrais|pourrais~tu|pouvez~vous|vous pouvez)(?: me| nous)? "
@@ -187,6 +189,8 @@ _STRIP = " ,;:!?….«»\"“”"
 
 
 def parse(text: str, settings: Settings, apps: Collection[str] = ()) -> Intent | None:
+    from drvocal.system_audio import ALIASES  # import tardif : system_audio importe ce module
+
     orig = _clean(_unrepeat(text))
     if not orig:
         return None
@@ -214,14 +218,16 @@ def parse(text: str, settings: Settings, apps: Collection[str] = ()) -> Intent |
     if (m := _OPEN_APP.match(t)) and _fold(m.group(1).strip()) in apps:
         return Intent("system.open_app", {"app": orig[m.start(1):].strip(_STRIP)})
 
-    if (m := _APP_LEVEL.match(t)) and not _NOT_APP.match(m.group(1)):
+    if (m := _APP_LEVEL.match(t)) and not _NOT_APP.match(m.group(1)) and not _PLAYLIST_TARGET.match(m.group(1)):
         return Intent("system.app_volume", {"app": orig[m.start(1):m.end(1)].strip(_STRIP), "level": m.group(2)})
-    if (m := _APP_STEP.match(t)) and not _NOT_APP.match(m.group(2)):
-        args = {"app": orig[m.start(2):m.end(2)].strip(_STRIP), "step": "up" if m.group(1) in _UP_VERBS else "down"}
-        if m.group(3):
-            args["amount"] = m.group(3)
+    if (m := _APP_STEP.match(t)) and not _NOT_APP.match(m.group(3)) and not _PLAYLIST_TARGET.match(m.group(3)) and (
+            m.group(2) or (target := m.group(3).strip()) in apps or target in _GAME_TARGETS or target in ALIASES):
+        # forme nue ("monte X") : seulement une application connue, sinon "descends dans le salon" serait pris
+        args = {"app": orig[m.start(3):m.end(3)].strip(_STRIP), "step": "up" if m.group(1) in _UP_VERBS else "down"}
+        if m.group(4):
+            args["amount"] = m.group(4)
         return Intent("system.app_volume", args)
-    if (m := _APP_MUTE.match(t)) and not re.match(r"^(?:(?:la )?musique|\d+)(?:\s|$)", m.group(3)):
+    if (m := _APP_MUTE.match(t)) and not _NOT_APP.match(m.group(3)) and not _PLAYLIST_TARGET.match(m.group(3)):
         return Intent("system.app_volume", {"app": orig[m.start(3):].strip(_STRIP), "mute": "on" if m.group(1) else "off"})
 
     if m := _VOLUME.match(t):
