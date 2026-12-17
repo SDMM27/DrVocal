@@ -28,6 +28,7 @@ ACTION_NAMES = frozenset({
     "claude.stop",
     "claude.import",
     "system.app_volume",
+    "system.open_app",
 })
 
 

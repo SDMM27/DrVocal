@@ -244,6 +244,10 @@ async def amain(settings: Settings, screen, prefs=None, voices: dict[str, Voice]
         from drvocal.system_audio import register_system_audio
 
         register_system_audio(catalogue)
+        from drvocal.app_launcher import START_MENU_DIRS, AppIndex, register_app_launcher
+
+        app_index = AppIndex(START_MENU_DIRS)
+        register_app_launcher(catalogue, app_index)
     store = default_store()
 
     voice = _make_claude_voice(settings, player, push)
