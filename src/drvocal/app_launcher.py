@@ -9,7 +9,7 @@ from pathlib import Path
 
 from drvocal.actions import Catalogue, Outcome
 from drvocal.intent import Intent
-from drvocal.system_audio import _fold
+from drvocal.textfold import fold
 
 START_MENU_DIRS: list[Path] = [
     Path(base) / "Microsoft" / "Windows" / "Start Menu" / "Programs"
@@ -25,17 +25,17 @@ class AppIndex:
         self._refresh_s = refresh_s
         self._clock = clock
         self._built_at: float | None = None
-        self._entries: dict[str, list[Path]] = {}
+        self._entries: dict[str, Path] = {}
 
-    def _entries_now(self) -> dict[str, list[Path]]:
+    def _entries_now(self) -> dict[str, Path]:
         now = self._clock()
         if self._built_at is None or now - self._built_at > self._refresh_s:
-            entries: dict[str, list[Path]] = {}
+            entries: dict[str, Path] = {}
             for directory in self._dirs:
                 for path in sorted(directory.rglob("*.lnk")):
-                    key = _fold(path.stem)
+                    key = fold(path.stem)
                     if not any(word in key for word in EXCLUDED):
-                        entries.setdefault(key, []).append(path)
+                        entries[key] = path  # meme nom : le dossier le plus tard dans la liste (AppData) l'emporte
             self._entries, self._built_at = entries, now
         return self._entries
 
@@ -44,17 +44,19 @@ class AppIndex:
 
     def find(self, spoken: str) -> list[Path]:
         entries = self._entries_now()
-        wanted = _fold(spoken)
+        wanted = fold(spoken)
         if wanted in entries:
-            return entries[wanted]
-        close = difflib.get_close_matches(wanted, list(entries), n=1, cutoff=0.8)
-        return entries[close[0]] if close else []
+            return [entries[wanted]]
+        close = difflib.get_close_matches(wanted, list(entries), n=3, cutoff=0.8)
+        return [entries[name] for name in close]
 
 
 def register_app_launcher(catalogue: Catalogue, index: AppIndex,
                           start: Callable[[Path], None] | None = None) -> None:
     async def open_app(intent: Intent) -> Outcome:
         spoken = intent.args.get("app", "").strip()
+        if not spoken:
+            return Outcome(False, "Je n'ai pas compris quelle application ouvrir.")
         found = index.find(spoken)
         if not found:
             return Outcome(False, f"Je ne trouve pas l'application {spoken}.")

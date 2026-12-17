@@ -46,12 +46,32 @@ def test_unknown_app_refuses(tmp_path):
     assert started == []
 
 
-def test_several_matches_ask_for_exact_name(tmp_path):
-    shortcuts(tmp_path, "Steam", "A/Steam")
+def test_same_name_in_two_folders_opens_the_user_copy(tmp_path):
+    shared, user = tmp_path / "ProgramData", tmp_path / "AppData"
+    shortcuts(shared, "Steam")
+    shortcuts(user, "Steam")
+    started = []
+    catalogue = Catalogue()
+    register_app_launcher(catalogue, AppIndex([shared, user]), started.append)
+    outcome = run(catalogue, "steam")
+    assert outcome.ok and started == [user / "Steam.lnk"]
+
+
+def test_several_different_matches_ask_for_exact_name(tmp_path):
+    shortcuts(tmp_path, "Steam", "Steem")
+    started = []
+    catalogue = Catalogue()
+    register_app_launcher(catalogue, AppIndex([tmp_path]), started.append)
+    outcome = run(catalogue, "steim")
+    assert not outcome.ok and outcome.speak == "Plusieurs applications correspondent à steim, dites le nom exact."
+    assert started == []
+
+
+def test_missing_app_arg_is_refused(tmp_path):
     catalogue = Catalogue()
     register_app_launcher(catalogue, AppIndex([tmp_path]), lambda p: None)
-    outcome = run(catalogue, "steam")
-    assert not outcome.ok and outcome.speak == "Plusieurs applications correspondent à steam, dites le nom exact."
+    outcome = asyncio.run(catalogue.run(Intent("system.open_app", {})))
+    assert not outcome.ok and outcome.speak == "Je n'ai pas compris quelle application ouvrir."
 
 
 def test_index_refreshes_after_delay(tmp_path):

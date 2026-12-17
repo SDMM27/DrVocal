@@ -11,6 +11,7 @@ from collections.abc import Callable
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
+from drvocal.app_launcher import START_MENU_DIRS, AppIndex, register_app_launcher
 from drvocal.config import ConfigError, Settings, load_settings
 from drvocal.secrets_store import SecretStore
 from drvocal.storage import (
@@ -240,13 +241,11 @@ async def amain(settings: Settings, screen, prefs=None, voices: dict[str, Voice]
     catalogue = Catalogue()
     register_notes(catalogue, ears, settings.notes_dir, player, timings)
     register_journal(catalogue)
+    app_index = AppIndex(START_MENU_DIRS)  # vide hors Windows : les dossiers n'existent pas
     if sys.platform == "win32":
         from drvocal.system_audio import register_system_audio
 
         register_system_audio(catalogue)
-        from drvocal.app_launcher import START_MENU_DIRS, AppIndex, register_app_launcher
-
-        app_index = AppIndex(START_MENU_DIRS)
         register_app_launcher(catalogue, app_index)
     store = default_store()
 

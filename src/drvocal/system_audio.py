@@ -2,12 +2,12 @@
 from __future__ import annotations
 
 import difflib
-import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
 
 from drvocal.actions import Catalogue, Outcome
 from drvocal.intent import Intent
+from drvocal.textfold import fold
 
 DEFAULT_STEP = 15
 ALIASES: dict[str, str | tuple[str, ...]] = {
@@ -31,11 +31,6 @@ class AppAudio:
     get_volume: Callable[[], int]
     set_volume: Callable[[int], None]
     set_mute: Callable[[bool], None]
-
-
-def _fold(text: str) -> str:
-    decomposed = unicodedata.normalize("NFD", text.lower())
-    return "".join(c for c in decomposed if not unicodedata.combining(c)).strip()
 
 
 def list_sessions() -> list[AppAudio]:
@@ -62,21 +57,21 @@ def list_sessions() -> list[AppAudio]:
 
 
 def resolve(spoken: str, sessions: list[AppAudio]) -> list[AppAudio]:
-    wanted = _fold(spoken)
+    wanted = fold(spoken)
     if wanted in GAME_NAMES:
         return [s for s in sessions if s.process not in NOT_GAME]
     alias = ALIASES.get(wanted)
     if alias is not None:
         processes = {alias} if isinstance(alias, str) else set(alias)
         return [s for s in sessions if s.process in processes]
-    exact = [s for s in sessions if wanted in (_fold(s.process), _fold(s.display))]
+    exact = [s for s in sessions if wanted in (fold(s.process), fold(s.display))]
     if exact:
         return exact
-    names = {_fold(n) for s in sessions for n in (s.process, s.display)}
+    names = {fold(n) for s in sessions for n in (s.process, s.display)}
     close = difflib.get_close_matches(wanted, list(names), n=1, cutoff=0.75)
     if not close:
         return []
-    return [s for s in sessions if close[0] in (_fold(s.process), _fold(s.display))]
+    return [s for s in sessions if close[0] in (fold(s.process), fold(s.display))]
 
 
 def target_level(current: int, level: int | None, step: str | None, amount: int | None) -> int:
@@ -94,10 +89,10 @@ def register_system_audio(catalogue: Catalogue, sessions: Callable[[], list[AppA
         if level_arg is not None and not level_arg.isdecimal():
             return Outcome(False, "Je n'ai pas compris le volume.")
         found = resolve(spoken, sessions())
-        if _fold(spoken) in GAME_NAMES and len({s.process for s in found}) > 1:
+        if fold(spoken) in GAME_NAMES and len({s.process for s in found}) > 1:
             return Outcome(False, "Plusieurs jeux jouent du son, dites son nom.")
         if not found:
-            what = "Le jeu" if _fold(spoken) in GAME_NAMES else name
+            what = "Le jeu" if fold(spoken) in GAME_NAMES else name
             return Outcome(False, f"{what} ne joue pas de son en ce moment.")
         mute = intent.args.get("mute")
         amount_arg = intent.args.get("amount", "")
