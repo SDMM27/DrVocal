@@ -51,7 +51,7 @@ _CLAUDE = r"(?:claude|claud|clode|clod|cloud|clowd)"
 _SIMPLE_RULES = [
     # Mode russe : les motifs cyrilliques sont ecrits sous leur forme pliee (й -> и, ё -> е).
     ("mode.russian", _rx(r"^(?:parlons russe|parle~moi en russe|mode russe|passe en russe|on parle russe)$")),
-    ("mode.french", _rx(r"^(?:даваи по-французски|говори по-французски|хватит по-русски|выиди из русского режима"
+    ("mode.french", _rx(r"^(?:даваи по~французски|говори по~французски|хватит по~русски|выиди из русского режима"
                         r"|французскии режим|on arrete le russe|reparle francais|mode francais)$")),
     ("voice.next", _rx(r"^(?:change(?:r|s)? (?:de|ta|la) voix|(?:une )?autre voix|voix suivante)$")),
     ("mode.silent", _rx(r"^(?:tais~toi|taisez~vous|chut|silence|mode silencieux|(?:passe|mets~toi) en (?:mode )?silencieux)$")),
