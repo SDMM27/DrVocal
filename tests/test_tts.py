@@ -329,3 +329,39 @@ async def test_piper_voice_in_russian_mode_uses_online_russian_voice(tmp_path):
     speaker._online = _recorder([], fail_for=SVETLANA)
     await speaker.say("Привет.")
     assert len(played) == 2  # voix russe injoignable : rien n'est lu
+
+
+async def test_slow_russian_voice_falls_back_to_the_local_russian_voice(tmp_path):
+    local = tmp_path / "ru.onnx"
+    local.write_bytes(b"")
+    calls, russian, french_piper, played = [], [], [], []
+
+    def online(voice, text, cache=True):
+        calls.append(voice)
+        if voice == SVETLANA:
+            raise TimeoutError()
+        return np.zeros(10, dtype=np.float32), 24000
+
+    speaker = Speaker(VIVIENNE, synth=lambda t: french_piper.append(t) or (AUDIO, 22050),
+                      play=lambda a, r: played.append(r), online=online, fallback=tmp_path / "v.onnx",
+                      russian_fallback=local, russian_synth=lambda t: russian.append(t) or (AUDIO, 22050))
+    speaker.set_russian(True)
+    await speaker.say("Давай поговорим по-русски.")
+    await speaker.say("Как дела? Bonjour tout le monde.")
+    assert calls.count(SVETLANA) == 1  # un seul essai en ligne, puis la voix locale garde la parole
+    assert russian == ["Давай поговорим по-русски.", "Как дела?"] and french_piper == []
+    assert VIVIENNE in calls and len(played) == 3
+
+
+async def test_missing_local_russian_voice_keeps_the_retry(tmp_path):
+    calls = []
+
+    def online(voice, text, cache=True):
+        calls.append(voice)
+        raise TimeoutError()
+
+    speaker = Speaker(VIVIENNE, synth=lambda t: (AUDIO, 22050), play=lambda a, r: None, online=online,
+                      fallback=tmp_path / "v.onnx", russian_fallback=tmp_path / "absent.onnx")
+    speaker.set_russian(True)
+    await speaker.say("Привет.")
+    assert calls == [SVETLANA, SVETLANA]

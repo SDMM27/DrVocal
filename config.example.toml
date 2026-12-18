@@ -33,6 +33,8 @@ wake_verify = true
 
 # Voix Piper (locale), relatif a la racine du projet : voix de secours sans reseau, ou voix principale si tts_online = false.
 tts_voice = "models/piper/fr_FR-siwis-medium.onnx"
+# Voix russe locale, secours de la voix russe en ligne (mode russe) : rhasspy/piper-voices, ru/ru_RU/irina/medium
+tts_russian_voice = "models/piper_ru/ru_RU-irina-medium.onnx"
 
 # Voix neuronales Microsoft en ligne (edge-tts) : bien plus naturelles, le texte lu part chez Microsoft.
 # tts_online_voice : vivienne ou remy (multilingues, titres anglais bien prononces), denise, henri.

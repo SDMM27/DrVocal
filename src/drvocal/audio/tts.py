@@ -160,7 +160,8 @@ class Speaker:
 
     def __init__(self, voice_path: Path | str, synth: Synth | None = None, play: Play | None = None,
                  stop: Callable[[], None] | None = None, volume: float = 1.0, fallback: Path | None = None,
-                 online: OnlineSynth | None = None) -> None:
+                 online: OnlineSynth | None = None, russian_fallback: Path | None = None,
+                 russian_synth: Synth | None = None) -> None:
         self._path: Path | str = voice_path if isinstance(voice_path, str) else Path(voice_path)
         self._fallback = fallback
         self._online = online or edge_synth()
@@ -173,6 +174,10 @@ class Speaker:
         self._speaking = False
         self._stopped = False
         self._offline_until = 0.0  # voix en ligne en panne : Piper jusqu'a cet instant (time.monotonic)
+        self._russian_fallback = russian_fallback  # voix Piper russe locale, secours de la voix russe en ligne
+        self._russian_voice: tuple[Path, Any] | None = None
+        self._russian_synth = russian_synth or self._piper_russian_synth
+        self._russian_offline_until = 0.0  # voix russe en ligne trop lente : Piper russe jusqu'a cet instant
         self._russian = False  # mode russe : chaque phrase en cyrillique va entiere a la voix russe
 
     @property
@@ -216,6 +221,16 @@ class Speaker:
         audio = np.concatenate([c.audio_int16_array for c in chunks])
         return audio, chunks[0].sample_rate
 
+    def _piper_russian_synth(self, text: str) -> tuple[np.ndarray, int]:
+        path = self._russian_fallback
+        assert path is not None
+        if self._russian_voice is None:
+            from piper import PiperVoice
+
+            self._russian_voice = (path, PiperVoice.load(path))
+        chunks = list(self._russian_voice[1].synthesize(text))
+        return np.concatenate([c.audio_int16_array for c in chunks]), chunks[0].sample_rate
+
     def _piper_path(self) -> Path:
         return self._fallback if isinstance(self._path, str) and self._fallback else Path(self._path)
 
@@ -240,14 +255,22 @@ class Speaker:
             return self._synth(text)
 
     def _synth_russian(self, voice: str, text: str, cache: bool) -> tuple[np.ndarray, int] | None:
-        """Voix russe en ligne, avec un second essai. Jamais de repli Piper : les voix Piper installees
-        sont francaises et liraient le cyrillique en charabia. Une panne ne coupe pas la voix francaise."""
-        for attempt in range(1 + RUSSIAN_RETRIES):
+        """Voix russe en ligne, sinon la voix Piper russe locale (gardee OFFLINE_RETRY_S, le service lent
+        l'est souvent plusieurs minutes). Jamais une voix Piper francaise : elle lirait le cyrillique en
+        charabia. Une panne ne coupe pas la voix francaise. Sans voix locale : un second essai, puis None."""
+        local = self._russian_fallback is not None and self._russian_fallback.exists()
+        if local and time.monotonic() < self._russian_offline_until:
+            return self._russian_synth(text)
+        for attempt in range(1 if local else 1 + RUSSIAN_RETRIES):
             try:
                 return self._online(voice, text, cache=cache)
             except Exception as exc:
                 log.warning("voix russe indisponible (%s), essai %d", str(exc) or type(exc).__name__, attempt + 1)
-        return None
+        if not local:
+            return None
+        self._russian_offline_until = time.monotonic() + OFFLINE_RETRY_S
+        log.warning("repli sur la voix russe locale pour %d s", OFFLINE_RETRY_S)
+        return self._russian_synth(text)
 
     def _pieces(self, sentence: str) -> list[tuple[str | None, str]]:
         """(voix, texte) : la voix courante (None) ou la voix russe pour les tranches cyrilliques."""

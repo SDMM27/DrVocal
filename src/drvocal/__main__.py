@@ -201,7 +201,8 @@ async def amain(settings: Settings, screen, prefs=None, voices: dict[str, Voice]
     default_voice = voices.get(settings.tts_online_voice, piper_voice) if settings.tts_online else piper_voice
     speaker = Speaker(resolve_voice(prefs.voice if prefs is not None else None, voices, default_voice),
                       volume=settings.tts_volume, fallback=piper_voice,
-                      online=edge_synth(data_dir() / "cache" / "voix"))
+                      online=edge_synth(data_dir() / "cache" / "voix"),
+                      russian_fallback=_rooted(settings.tts_russian_voice))
     vad = SileroVAD()
 
     def fresh_vad():
