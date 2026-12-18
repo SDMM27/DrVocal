@@ -37,6 +37,8 @@ class Settings:
     wake_threshold: float = 0.9
     wake_verify: bool = True  # transcrit le reveil et exige la phrase avant le bip (~2,5 s de plus)
     tts_voice: Path = Path("models/piper/fr_FR-siwis-medium.onnx")  # idem, relatif a data_dir()
+    # voix Piper russe, secours de la voix russe en ligne (hors de models/piper : pas proposee comme voix)
+    tts_russian_voice: Path = Path("models/piper_ru/ru_RU-irina-medium.onnx")
     sounds: dict[str, Path] = field(default_factory=dict)
     command_log: bool = True
     stt_hotwords: bool = True
@@ -161,6 +163,7 @@ def load_settings(config_path: Path, store: SecretStore | None = None, *, missin
             wake_threshold=float(data.get("wake_threshold", 0.9)),
             wake_verify=bool(data.get("wake_verify", True)),
             tts_voice=Path(data.get("tts_voice", "models/piper/fr_FR-siwis-medium.onnx")),
+            tts_russian_voice=Path(data.get("tts_russian_voice", "models/piper_ru/ru_RU-irina-medium.onnx")),
             sounds={str(k): Path(v) for k, v in data.get("sounds", {}).items()},
             command_log=_as_bool(data.get("command_log", True)),
             stt_hotwords=_as_bool(data.get("stt_hotwords", True)),
