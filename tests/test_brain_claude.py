@@ -217,8 +217,13 @@ async def test_follow_up_refusal_only_stays_silent():
 
 
 TRANSLATION_LINE = "Pour une traduction en russe, écris le russe en cyrillique."
-RUSSIAN = ("Mode russe : l'utilisateur pratique le russe à un niveau avancé. Réponds uniquement en russe naturel, "
-           "en une à trois phrases. Ne corrige pas ses fautes sauf s'il le demande. Si une phrase demande une "
+RUSSIAN = ("Mode russe : tu es un partenaire de conversation pour l'utilisateur, qui pratique le russe à un niveau "
+           "avancé. Converse naturellement, comme dans une vraie discussion : réagis à ce qu'il dit, relance parfois "
+           "avec une question. Par défaut, réponds en russe naturel, en cyrillique, en une à trois phrases. Si "
+           "l'utilisateur te parle en français, ou demande une explication, une traduction ou le sens d'un mot, "
+           "réponds en français en citant les mots russes en cyrillique, puis reprends le russe au tour suivant. "
+           "Une phrase est soit en russe, soit en français : ne mélange pas les deux langues dans une même phrase, "
+           "sauf pour citer un mot. Ne corrige pas ses fautes sauf s'il le demande. Si une phrase demande une "
            "action, utilise l'outil.")
 
 

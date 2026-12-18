@@ -198,3 +198,33 @@ def test_russian_skips_hotwords():
     t.language = "ru"
     t.transcribe(np.zeros(1600, dtype=np.int16))
     assert "hotwords" not in seen
+
+
+def _detecting_transcriber(probs):
+    seen = {}
+
+    class Model:
+        def detect_language(self, samples):
+            return probs[0][0], probs[0][1], probs
+
+        def transcribe(self, samples, **kwargs):
+            seen.update(kwargs)
+            return [], None
+
+    t = Transcriber("small", "cpu", hotwords=lambda: "MCPOW")
+    t._model = Model()
+    return t, seen
+
+
+def test_russian_mode_detects_french():
+    t, seen = _detecting_transcriber([("fr", 0.8), ("ru", 0.1)])
+    t.language = "fr,ru"
+    t.transcribe(np.zeros(1600, dtype=np.int16))
+    assert seen["language"] == "fr" and seen["hotwords"] == "MCPOW"
+
+
+def test_russian_mode_ignores_languages_outside_the_candidates():
+    t, seen = _detecting_transcriber([("uk", 0.6), ("ru", 0.3), ("fr", 0.05)])
+    t.language = "fr,ru"
+    t.transcribe(np.zeros(1600, dtype=np.int16))
+    assert seen["language"] == "ru" and "hotwords" not in seen

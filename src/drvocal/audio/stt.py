@@ -49,7 +49,7 @@ class Transcriber:
         self._device = device
         self._compute_type = compute_type
         self._hotwords = hotwords
-        self.language = "fr"  # langue d'ecoute, changee par l'appelant (mode russe)
+        self.language = "fr"  # langue d'ecoute, changee par l'appelant ; "fr,ru" : detectee parmi ces langues
         self._model: Any = None
         self._load_lock = threading.Lock()
 
@@ -98,6 +98,8 @@ class Transcriber:
         samples = audio.astype(np.float32) / 32768.0
         options: dict[str, Any] = {}
         lang = language or self.language
+        if "," in lang:
+            lang = self._detect(model, samples, lang.split(","))
         words = vocabulary if vocabulary is not None else (self._vocabulary() if lang == "fr" else "")
         if words:
             options["hotwords"] = words
@@ -110,6 +112,21 @@ class Transcriber:
             condition_on_previous_text=False, max_new_tokens=max_new_tokens(len(samples)), **options
         )
         return " ".join(s.text.strip() for s in segments).strip()
+
+    @staticmethod
+    def _detect(model: Any, samples: np.ndarray, candidates: list[str]) -> str:
+        """Langue la plus probable parmi `candidates` (mode russe : l'utilisateur passe du russe au francais).
+
+        La detection libre de Whisper confond les phrases courtes avec des langues voisines (ukrainien,
+        bulgare) : on ne compare que les langues attendues.
+        """
+        try:
+            _lang, _prob, probs = model.detect_language(samples)
+        except Exception:
+            log.exception("detection de langue impossible, %s par defaut", candidates[0])
+            return candidates[0]
+        scores = dict(probs)
+        return max(candidates, key=lambda c: scores.get(c, 0.0))
 
     def _vocabulary(self) -> str:
         if self._hotwords is None:

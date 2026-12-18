@@ -283,13 +283,13 @@ async def test_cyrillic_run_goes_to_the_russian_voice(tmp_path):
     assert [(v, t) for v, t, _ in calls] == [(VIVIENNE, "On dit : "), (SVETLANA, "Привет.")]
 
 
-async def test_russian_mode_sends_the_whole_text_to_the_russian_voice(tmp_path):
+async def test_russian_mode_sends_each_cyrillic_sentence_whole_to_the_russian_voice(tmp_path):
     calls = []
     speaker = Speaker(VIVIENNE, play=lambda a, r: None, online=_recorder(calls), fallback=tmp_path / "v.onnx")
     speaker.set_russian(True)
     assert speaker.russian is True
-    await speaker.say("Привет, Paris.")
-    assert [(v, t) for v, t, _ in calls] == [(SVETLANA, "Привет, Paris.")]
+    await speaker.say("Привет, Paris. Le mot veut dire bonjour.")
+    assert [(v, t) for v, t, _ in calls] == [(SVETLANA, "Привет, Paris."), (VIVIENNE, "Le mot veut dire bonjour.")]
 
 
 async def test_text_without_cyrillic_keeps_the_old_path(tmp_path):
@@ -299,15 +299,25 @@ async def test_text_without_cyrillic_keeps_the_old_path(tmp_path):
     assert calls == [(VIVIENNE, "Bonjour tout le monde.", True)]
 
 
-async def test_russian_voice_failure_falls_back_to_piper(tmp_path):
-    played = []
-    speaker = Speaker(VIVIENNE, synth=lambda t: (AUDIO, 22050), play=lambda a, r: played.append(r),
-                      online=_recorder([], fail_for=SVETLANA), fallback=tmp_path / "v.onnx")
-    await speaker.say("Привет.")
-    assert played == [22050]
+async def test_russian_voice_failure_never_reads_cyrillic_with_piper(tmp_path):
+    played, piper, calls = [], [], []
+
+    def failing(voice, text, cache=True):
+        calls.append((voice, text, cache))
+        if voice == SVETLANA:
+            raise OSError("delai depasse")
+        return np.zeros(10, dtype=np.float32), 24000
+
+    speaker = Speaker(VIVIENNE, synth=lambda t: piper.append(t) or (AUDIO, 22050), play=lambda a, r: played.append(r),
+                      online=failing, fallback=tmp_path / "v.onnx")
+    await speaker.say("Привет. Bonjour tout le monde.")
+    assert piper == []  # la voix Piper francaise lirait le cyrillique en charabia
+    assert [v for v, _, _ in calls].count(SVETLANA) == 2  # un second essai
+    assert [(v, t) for v, t, _ in calls if v == VIVIENNE] == [(VIVIENNE, "Bonjour tout le monde.")]
+    assert len(played) == 1  # la phrase francaise reste dite, la voix francaise n'est pas mise hors ligne
 
 
-async def test_piper_voice_in_russian_mode_uses_online_then_piper(tmp_path):
+async def test_piper_voice_in_russian_mode_uses_online_russian_voice(tmp_path):
     calls, played = [], []
     speaker = Speaker(tmp_path / "v.onnx", synth=lambda t: (AUDIO, 22050), play=lambda a, r: played.append(r),
                       online=_recorder(calls))
@@ -318,4 +328,4 @@ async def test_piper_voice_in_russian_mode_uses_online_then_piper(tmp_path):
     assert [(v, t) for v, t, _ in calls] == [(SVETLANA, "Привет.")]
     speaker._online = _recorder([], fail_for=SVETLANA)
     await speaker.say("Привет.")
-    assert played[-1] == 22050
+    assert len(played) == 2  # voix russe injoignable : rien n'est lu
