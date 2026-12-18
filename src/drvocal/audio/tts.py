@@ -23,6 +23,7 @@ Play = Callable[[np.ndarray, int], None]
 
 ONLINE_TIMEOUT_S = 6.0  # par phrase (service mesure entre 1,6 et 4,2 s) : au-dela, repli sur Piper
 OFFLINE_RETRY_S = 300.0  # apres une panne de la voix en ligne, Piper garde la parole ce temps-la (voix stable)
+RUSSIAN_RETRIES = 1  # voix russe : un second essai avant de sauter le morceau
 MIN_PART_CHARS = 25  # morceaux plus courts colles au suivant : moins de requetes, intonation plus naturelle
 
 
@@ -50,6 +51,18 @@ def split_sentences(text: str) -> list[str]:
 
 
 _CYRILLIC = re.compile(r"[\u0400-\u04FF]")
+
+
+def split_by_language(text: str) -> list[str]:
+    """Comme split_sentences, sans jamais coller une phrase russe a une phrase francaise (mode russe)."""
+    groups: list[tuple[bool, str]] = []
+    for piece in re.split(r"(?<=[.!?…;:])\s+", text.strip()):
+        cyr = bool(_CYRILLIC.search(piece))
+        if groups and groups[-1][0] == cyr:
+            groups[-1] = (cyr, f"{groups[-1][1]} {piece}")
+        elif piece.strip():
+            groups.append((cyr, piece))
+    return [sentence for _, group in groups for sentence in split_sentences(group)]
 
 
 def split_scripts(text: str) -> list[tuple[bool, str]]:
@@ -160,7 +173,7 @@ class Speaker:
         self._speaking = False
         self._stopped = False
         self._offline_until = 0.0  # voix en ligne en panne : Piper jusqu'a cet instant (time.monotonic)
-        self._russian = False  # mode russe : tout le texte va a la voix russe
+        self._russian = False  # mode russe : chaque phrase en cyrillique va entiere a la voix russe
 
     @property
     def russian(self) -> bool:
@@ -206,12 +219,14 @@ class Speaker:
     def _piper_path(self) -> Path:
         return self._fallback if isinstance(self._path, str) and self._fallback else Path(self._path)
 
-    def _synth_part(self, text: str, cache: bool, voice: str | None = None) -> tuple[np.ndarray, int]:
-        chosen: Path | str = voice or self._path
+    def _synth_part(self, text: str, cache: bool, voice: str | None = None) -> tuple[np.ndarray, int] | None:
+        """Son d'un morceau ; None : morceau russe sans voix russe joignable (il est saute)."""
+        if voice is not None:
+            return self._synth_russian(voice, text, cache)
+        chosen: Path | str = self._path
         if not isinstance(chosen, str):
             return self._synth(text)
-        # voix courante Piper (mode russe) : Piper sert aussi de repli
-        can_fall_back = self._fallback is not None or not isinstance(self._path, str)
+        can_fall_back = self._fallback is not None
         if can_fall_back and time.monotonic() < self._offline_until:
             return self._synth(text)
         try:
@@ -224,28 +239,41 @@ class Speaker:
                         str(exc) or type(exc).__name__, OFFLINE_RETRY_S)
             return self._synth(text)
 
+    def _synth_russian(self, voice: str, text: str, cache: bool) -> tuple[np.ndarray, int] | None:
+        """Voix russe en ligne, avec un second essai. Jamais de repli Piper : les voix Piper installees
+        sont francaises et liraient le cyrillique en charabia. Une panne ne coupe pas la voix francaise."""
+        for attempt in range(1 + RUSSIAN_RETRIES):
+            try:
+                return self._online(voice, text, cache=cache)
+            except Exception as exc:
+                log.warning("voix russe indisponible (%s), essai %d", str(exc) or type(exc).__name__, attempt + 1)
+        return None
+
     def _pieces(self, sentence: str) -> list[tuple[str | None, str]]:
         """(voix, texte) : la voix courante (None) ou la voix russe pour les tranches cyrilliques."""
-        if self._russian:
-            return [(russian_voice_for(self._path), sentence)]
+        russian = russian_voice_for(self._path)
+        if self._russian:  # conversation : une phrase russe entiere a la voix russe, une phrase francaise a la voix courante
+            return [(russian if _CYRILLIC.search(sentence) else None, sentence)]
         if not isinstance(self._path, str):
             return [(None, sentence)]
-        russian = russian_voice_for(self._path)
         return [(russian if cyr else None, run) for cyr, run in split_scripts(sentence)]
 
     def _speak_blocking(self, text: str) -> None:
-        sentences = split_sentences(text)
+        sentences = split_by_language(text) if self._russian else split_sentences(text)
         pieces = [piece for sentence in sentences for piece in self._pieces(sentence)]
         cache = len(pieces) == 1  # seules les phrases courtes entieres vont au cache disque
         pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="drvocal-tts")
         try:
-            pending: Future[tuple[np.ndarray, int]] = pool.submit(self._synth_part, pieces[0][1], cache, pieces[0][0])
+            pending: Future[tuple[np.ndarray, int] | None] = pool.submit(self._synth_part, pieces[0][1], cache, pieces[0][0])
             for nxt in [*pieces[1:], None]:
-                audio, rate = pending.result()
+                result = pending.result()
                 if self._stopped:  # coupee pendant la synthese : on ne joue pas
                     return
                 if nxt is not None:  # le morceau suivant se prepare pendant la lecture
                     pending = pool.submit(self._synth_part, nxt[1], cache, nxt[0])
+                if result is None:  # morceau russe injoignable : saute
+                    continue
+                audio, rate = result
                 self._play(self._scaled(audio), rate)
                 if self._stopped:
                     return

@@ -1132,7 +1132,7 @@ async def test_russian_mode_switches_language_brain_and_voice():
     brain = FakeBrain()
     assistant, speaker = russian_assistant(["parlons russe"], [Intent("mode.russian", {})], brain, languages)
     await run_assistant(assistant)
-    assert languages == ["ru"] and brain.russian is True and assistant.russian is True
+    assert languages == ["fr,ru"] and brain.russian is True and assistant.russian is True
     assert speaker.voices_used == [(True, "Давай поговорим по-русски.")]
 
 
@@ -1151,7 +1151,7 @@ async def test_french_exit_reverts_before_speaking():
                                            brain, languages)
     assistant._apply_russian(True)
     await assistant._run_setting(Intent("mode.french", {}), "b", None, None)
-    assert languages == ["ru", "fr"] and brain.russian is False and assistant.russian is False
+    assert languages == ["fr,ru", "fr"] and brain.russian is False and assistant.russian is False
     assert speaker.voices_used == [(False, "On repasse en français.")]
 
 
@@ -1168,7 +1168,7 @@ async def test_haiku_mode_french_reverts_before_reply_text():
     assistant, speaker = russian_assistant(["quelque chose"], [None], brain, languages)
     assistant._apply_russian(True)
     await run_assistant(assistant)
-    assert languages == ["ru", "fr"]
+    assert languages == ["fr,ru", "fr"]
     assert speaker.voices_used == [(False, "On repasse en français."), (False, "D'accord.")]
 
 
@@ -1178,4 +1178,4 @@ async def test_haiku_mode_intents_never_reach_catalogue():
     assistant, speaker = russian_assistant(["quelque chose"], [None], brain, languages)
     catalogue = assistant._catalogue
     await run_assistant(assistant)
-    assert catalogue.ran == [] and languages == ["ru"]
+    assert catalogue.ran == [] and languages == ["fr,ru"]

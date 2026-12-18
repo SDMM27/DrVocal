@@ -308,7 +308,7 @@ class Assistant:
         """Bascule ecoute, cerveau et voix ensemble."""
         self._russian = on
         if self._set_language is not None:
-            self._set_language("ru" if on else "fr")
+            self._set_language("fr,ru" if on else "fr")  # mode russe : chaque phrase en russe ou en francais
         if self._brain is not None:
             self._brain.russian = on
         set_russian = getattr(self._speaker, "set_russian", None)
